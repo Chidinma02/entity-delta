@@ -1,0 +1,28 @@
+# Well-known open-source apps on F-Droid whose organisations also have websites in domains.txt,
+# so the web and mobile feeds join on one company id.
+org.wikipedia                          # wikipedia.org
+com.duckduckgo.mobile.android          # duckduckgo.com
+com.nextcloud.client                   # nextcloud.com
+org.joinmastodon.android               # joinmastodon.org
+im.vector.app                          # element.io
+org.videolan.vlc                       # videolan.org
+de.danoeh.antennapod                   # antennapod.org
+io.homeassistant.companion.android.minimal  # home-assistant.io
+org.kde.kdeconnect_tp                  # kde.org
+net.osmand.plus                        # osmand.net
+org.schabi.newpipe                     # newpipe.net
+com.termux                             # termux.dev
+org.tasks                              # tasks.org
+com.kunzisoft.keepass.libre            # keepassdx.com
+com.fsck.k9                            # k9mail.app
+org.fdroid.fdroid                      # f-droid.org
+com.github.libretube                   # libretube.dev
+org.localsend.localsend_app            # localsend.org
+org.breezyweather                      # breezyweather.org
+org.jellyfin.mobile                    # jellyfin.org
+org.briarproject.briar.android         # briarproject.org
+com.aurora.store                       # auroraoss.com
+net.mullvad.mullvadvpn                 # mullvad.net
+de.tutao.tutanota                      # tuta.com
+eu.faircode.email                      # email.faircode.eu
+io.element.android.x                   # element.io
