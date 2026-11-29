@@ -20,20 +20,32 @@ removed, SDK added, version bumped, permission requested). Those changes ship as
 ## Results on real data
 
 These come from one run against **144 real company websites** (`data/domains.txt`) and
-**28 real, hash-verified APKs from F-Droid** (`data/fdroid_packages.txt` plus a sample).
+**36 real, hash-verified APKs from F-Droid** (`data/fdroid_packages.txt` plus a sample).
+The APKs include large, recognisable apps: Wikipedia, DuckDuckGo, Nextcloud, Termux,
+OsmAnd, Element and Tuta.
 
 | | |
 |---|---|
-| Companies resolved | 158 |
+| Companies resolved | 161 |
 | Websites fetched OK | 126 / 144. The other 18 are bot walls (403/429) or timeouts; they are logged and never diffed |
-| Android apps scanned | 28. Every manifest parsed, nothing executed |
-| Facts tracked (technologies, SDKs, permissions, versions) | 830 |
-| Apps joined to a crawled website's company ID | 14, for example `org.videolan.vlc` → `videolan.org` and `org.kde.kdeconnect_tp` → `kde.org` |
+| Android apps scanned | 36. Every manifest parsed, nothing executed |
+| Facts tracked (technologies, SDKs, permissions, versions) | 1,070 (290 web, 780 mobile) |
+| Apps joined to a crawled website's company ID | 18, for example `com.duckduckgo.mobile.android` → `duckduckgo.com` and `com.nextcloud.client` → `nextcloud.com` |
 | Spurious changes on an immediate re-run (web and mobile) | **0** |
+| Static scan time, all 36 APKs (about 1.3 GB) | **2.4 s** on an Apple Silicon laptop, single process |
+
+Every logged change is an `added` event so far, because nothing real has changed
+between runs yet. `removed` and re-`added` events are exercised by
+`test_sync_state_lifecycle`, and appear in production as sites and apps change over time.
+
+Resolution follows each app's *declared* website, which is not always the domain you
+would guess. Wikipedia's app declares `mediawiki.org` and Termux declares `termux.com`, so
+they don't join the crawled `wikipedia.org` and `termux.dev`. Joining those would need
+redirect-aware or alias-based matching (see Limitations).
 
 The most common technologies are Next.js (39 sites), Cloudflare (37), Google Tag Manager
-(34) and CloudFront (27). The most common SDKs are Kotlin Coroutines (22 apps), Room (17),
-OkHttp (15) and Jetpack Compose (13). F-Droid prohibits tracking SDKs, so none appear;
+(34) and CloudFront (27). The most common SDKs are Kotlin Coroutines (30 apps), Room (23),
+OkHttp (22) and Jetpack Compose (19). F-Droid prohibits tracking SDKs, so none appear;
 the signatures for Firebase, AppsFlyer, AdMob and others fire on commercial APKs.
 
 **A bug the real data caught.** Early on, three unrelated apps whose websites were
@@ -150,7 +162,7 @@ real-world drift.
 - **Obfuscation.** R8 and ProGuard rename library packages, which hides some SDKs.
   Native libraries and manifest components still leak through. Matching on string
   constants or class-shape fingerprints would close the gap.
-- **Resolution** is exact-match on normalised identifiers. There is no fuzzy name
+- **Resolution** is exact-match on normalised identifiers, and it does not follow redirects or aliases (e.g. termux.com → termux.dev). There is no fuzzy name
   matching, and it uses a built-in subset of the Public Suffix List.
 - **Scale.** A single process with `asyncio` concurrency. The natural next steps are a
   work queue, per-host rate limiting and robots.txt handling, and partitioning
