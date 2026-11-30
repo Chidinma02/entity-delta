@@ -28,7 +28,7 @@ One company. One company ID, every feed… ship hourly update files."*
 
 **One company, every feed.** These are real results. `duckduckgo.com` was crawled, and
 the DuckDuckGo Android app was downloaded from F-Droid and scanned. Both resolve to
-company `114`:
+company `114` (the API returns JSON; it's condensed here for readability):
 
 ```
 GET /companies/lookup?domain=duckduckgo.com
