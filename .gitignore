@@ -6,3 +6,4 @@ data/apks/
 .env
 *.apk
 .pgdata/
+build/

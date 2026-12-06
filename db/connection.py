@@ -15,7 +15,11 @@ SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
 def get_dsn() -> str:
-    return os.environ.get("DATABASE_URL", DEFAULT_DSN)
+    dsn = os.environ.get("DATABASE_URL") or DEFAULT_DSN
+   
+    if dsn.startswith("postgres://"):
+        dsn = "postgresql://" + dsn[len("postgres://") :]
+    return dsn
 
 
 @asynccontextmanager
