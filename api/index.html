@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EntityDelta</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M8 1 15 14H1z%22 fill=%22%234c8dff%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg:#0b0f17; --panel:#111722; --panel2:#161d2a; --line:#1f2836; --fg:#e6ebf2; --muted:#aab3c3; --dim:#8590a3;
+    --accent:#4c8dff; --add:#3fb950; --add-bg:rgba(63,185,80,.16); --rm:#ff6b67; --rm-bg:rgba(240,82,79,.28);
+    --warn:#e3a33b; --flash:rgba(76,141,255,.18); --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,sans-serif; color:var(--fg); background:var(--bg);
+         display:grid; grid-template-rows:auto auto 1fr auto; }
+  a { color:var(--fg); text-decoration:none; } a:hover { color:var(--accent); }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+
+  /* ticker */
+  .ticker { display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line); background:#080b11;
+            font:12px var(--mono); white-space:nowrap; overflow:hidden; height:30px; }
+  .tag { flex:none; margin-left:12px; padding:1px 6px; border:1px solid var(--add); color:var(--add); border-radius:3px; letter-spacing:.08em; }
+  .track { overflow:hidden; flex:1; }
+  .track-inner { display:inline-block; padding-left:100%; animation:scroll 90s linear infinite; }
+  .track:hover .track-inner { animation-play-state:paused; }
+  @keyframes scroll { to { transform:translateX(-100%); } }
+  .tick { margin-right:28px; color:var(--muted); }
+  .tick b { color:var(--fg); font-weight:500; }
+  .tick .up { color:var(--add); } .tick .down { color:var(--rm); }
+
+  /* top bar */
+  .topbar { display:flex; align-items:center; gap:14px; padding:10px 18px; border-bottom:1px solid var(--line); background:var(--panel); flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; }
+  .logo { width:26px; height:26px; border-radius:6px; background:var(--accent); color:#fff; display:grid; place-items:center; font-size:13px; }
+  .crumb { color:var(--muted); font-weight:400; }
+  .spacer { flex:1; }
+  form { display:flex; gap:6px; }
+  input, select, button { font:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel2); color:var(--fg); }
+  .topbar form { flex:1; max-width:640px; }
+  .search { flex:1; }
+  input { width:100%; padding-right:52px; }
+  .kbd { position:absolute; right:8px; top:50%; transform:translateY(-50%); font:11px var(--mono); color:var(--dim);
+         border:1px solid var(--line); border-radius:4px; padding:0 5px; pointer-events:none; }
+  .search { position:relative; }
+  #suggest { position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:10; margin:0; padding:4px; list-style:none;
+             background:var(--panel2); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.4); max-height:360px; overflow:auto; }
+  #suggest li { display:flex; justify-content:space-between; gap:12px; padding:7px 10px; border-radius:5px; cursor:pointer; font-size:13px; }
+  #suggest li[aria-selected="true"], #suggest li:hover { background:var(--accent); color:#fff; }
+  #suggest li .k { font:11px var(--mono); color:var(--muted); white-space:nowrap; }
+  #suggest li[aria-selected="true"] .k, #suggest li:hover .k { color:#dfe8ff; }
+  #suggest mark { background:none; color:inherit; font-weight:700; } input:focus, select:focus { outline:1px solid var(--accent); }
+  button { cursor:pointer; } button:hover { border-color:var(--dim); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn-link { padding:6px 10px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+
+  /* layout */
+  .shell { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:0; }
+  aside { border-right:1px solid var(--line); padding:18px 12px; overflow:auto; }
+  aside h3 { font-size:11px; letter-spacing:.12em; color:var(--dim); margin:0 8px 8px; font-weight:600; }
+  aside nav a { display:flex; justify-content:space-between; padding:7px 8px; border-radius:6px; color:var(--muted); }
+  aside nav a { position:relative; transition:background .12s, color .12s; }
+  aside nav a:hover { background:var(--panel2); color:var(--fg); }
+  aside nav a.on { background:#1c2638; color:var(--fg); font-weight:500; }
+  aside nav a.on::before { content:""; position:absolute; left:-12px; top:6px; bottom:6px; width:3px; border-radius:0 3px 3px 0; background:var(--accent); }
+  .badge { font:11px var(--mono); background:var(--panel2); border:1px solid var(--line); padding:0 6px; border-radius:4px; color:var(--muted); }
+  aside .sec + .sec { margin-top:22px; }
+  .recent a { display:flex; gap:8px; align-items:center; }
+  .ico { flex:none; width:26px; height:26px; border-radius:6px; font:600 12px system-ui; display:grid; place-items:center; color:var(--fg);
+         background:var(--panel2); border:1px solid var(--line); text-transform:uppercase; }
+  .recent .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { padding:18px; overflow:auto; min-height:0; }
+  .stats { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:14px; }
+  .side { display:grid; gap:14px; align-content:start; }
+  @media (max-width:1100px) { .stats { grid-template-columns:repeat(3,1fr); } .grid { grid-template-columns:1fr; } }
+  @media (max-width:760px) { .shell { grid-template-columns:1fr; } aside { display:none; } }
+
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  h2 { font-size:15px; margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; }
+  h2 .meta { font:11px var(--mono); color:var(--muted); letter-spacing:.08em; text-transform:uppercase; font-weight:400; }
+  .stat .l { font:11px var(--mono); color:var(--dim); letter-spacing:.1em; text-transform:uppercase; }
+  .stat .n { font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .stat .n.blue { color:var(--accent); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:1px; }
+  .dot.ok, .dot.live { background:var(--add); } .dot.bad { background:var(--rm); }
+  .dot.live { animation:pulse 2s infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+
+  .seg { display:flex; gap:4px; }
+  .seg button { padding:2px 9px; font-size:11px; font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; }
+  .seg button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font:11px var(--mono); letter-spacing:.08em; text-transform:uppercase; font-weight:400; }
+  tr:last-child td { border-bottom:0; }
+  tbody tr { transition:background .12s; }
+  tbody tr:hover td { background:var(--panel2); }
+  tr.cont td { border-top:0; padding-top:2px; }
+  tr.grouped td { border-bottom:0; padding-bottom:2px; }
+  td.src { white-space:nowrap; }
+  .srcb { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); padding:1px 7px 1px 5px;
+          border:1px solid var(--line); border-radius:4px; background:var(--panel2); }
+  .srcb svg { width:13px; height:13px; }
+  .chip { display:inline-flex; gap:6px; align-items:center; font-size:12px; padding:2px 4px 2px 10px; border-radius:12px; background:var(--panel2); border:1px solid var(--accent); }
+  .chip button { padding:0 6px; border:0; background:none; color:var(--muted); font-size:14px; line-height:1; }
+  td.ev { font:12px var(--mono); color:var(--muted); word-break:break-all; }
+  td.when { white-space:nowrap; font:12px var(--mono); color:var(--muted); }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:4px; font:11px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+  .pill.added { color:var(--add); background:var(--add-bg); } .pill.removed { color:var(--rm); background:var(--rm-bg); box-shadow:inset 0 0 0 1px rgba(255,107,103,.35); }
+  tr.new td { animation:flash 3s ease-out; }
+  @keyframes flash { from { background:var(--flash); } to { background:transparent; } }
+  .scroll { max-height:calc(100vh - 330px); min-height:200px; overflow:auto; }
+
+  .hint { margin:-4px 0 10px; font-size:12px; color:var(--muted); }
+  .tabs button { text-transform:none; letter-spacing:0; font-family:inherit; font-size:12px; padding:3px 10px; }
+  .bars { display:grid; gap:2px; } .bars[hidden] { display:none; }
+  .bars .row { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 10px;
+               width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--fg); cursor:pointer;
+               transition:background .12s, border-color .12s; }
+  .bars .row:hover { background:var(--panel2); border-color:var(--line); }
+  .bars .row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .bars .row.on { background:rgba(76,141,255,.10); border-color:var(--accent); }
+  .bars .rank { font:11px var(--mono); color:var(--dim); text-align:right; }
+  .bars .name { display:flex; align-items:baseline; gap:8px; font-size:13px; font-weight:500; min-width:0; }
+  .bars .name b { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bars .cat { color:var(--dim); font-size:11px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { height:5px; background:var(--panel2); border-radius:3px; margin-top:6px; overflow:hidden; }
+  .bars .row:hover .bar { background:#202a3b; }
+  .bar i { display:block; height:100%; border-radius:3px; background:var(--add); transition:width .4s; }
+  .bars.sdk .bar i { background:var(--warn); }
+  .bars .n { font:13px var(--mono); text-align:right; white-space:nowrap; min-width:64px; }
+  .bars .n small { display:block; font-size:11px; color:var(--dim); }
+  .bars .go { display:none; font-size:11px; color:var(--accent); }
+  .bars .row:hover .go, .bars .row.on .go { display:block; }
+  .bars .row:hover small, .bars .row.on small { display:none; }
+
+  .err { color:var(--rm); } .empty { color:var(--muted); padding:12px 0; }
+  .crumbs { margin-bottom:12px; font-size:13px; } .crumbs a { color:var(--accent); }
+  .ids code { font:12px var(--mono); background:var(--panel2); border:1px solid var(--line); padding:1px 6px; border-radius:4px; margin-right:4px; }
+  td a, .bars a { color:var(--fg); } td a:hover, .bars a:hover { color:var(--accent); }
+
+  /* status bar */
+  footer { display:flex; gap:22px; align-items:center; padding:7px 18px; border-top:1px solid var(--line); background:#080b11; font:12px var(--mono); color:var(--muted); flex-wrap:wrap; }
+  footer b { color:var(--fg); font-weight:500; }
+  footer .spacer { flex:1; }
+</style>
+</head>
+<body>
+<div class="ticker"><span class="tag">LIVE</span><div class="track"><span class="track-inner" id="ticker">waiting for changes…</span></div></div>
+
+<div class="topbar">
+  <a class="brand" href="#"><span class="logo">Δ</span>EntityDelta <span class="crumb">/ Change detection</span></a>
+  <form id="lookup" autocomplete="off">
+    <div class="search">
+      <input id="value" placeholder="Search a domain or app, e.g. duck or vlc" required aria-label="Domain or Android package"
+             role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
+      <span class="kbd" id="kbd">⌘K</span>
+      <ul id="suggest" role="listbox" hidden></ul>
+    </div>
+    <button class="primary" type="submit">Look up</button>
+  </form>
+  <span class="spacer"></span>
+  <a class="btn-link" href="/docs">API docs</a>
+</div>
+
+<div class="shell">
+  <aside>
+    <div class="sec">
+      <h3>WORKSPACE</h3>
+      <nav>
+        <a href="#" id="nav-feed" class="on">Live feed <span class="badge" id="nav-24h">0</span></a>
+        <a href="#" data-jump="top-web">Web technologies <span class="badge" id="nav-web">0</span></a>
+        <a href="#" data-jump="top-sdk">Mobile SDKs <span class="badge" id="nav-apps">0</span></a>
+        <a href="/docs">API docs</a>
+        <a href="/openapi.json">OpenAPI spec</a>
+      </nav>
+    </div>
+    <div class="sec recent">
+      <h3>RECENT</h3>
+      <nav id="recent"><span class="muted small" style="padding:0 8px">Companies you open show up here.</span></nav>
+    </div>
+  </aside>
+
+  <main>
+    <section class="stats" id="stats"></section>
+    <div class="grid">
+      <div class="card" id="view"></div>
+      <div class="side">
+        <div class="card" id="top">
+          <h2><span>Most used</span>
+            <span class="seg tabs" role="tablist">
+              <button type="button" role="tab" data-tab="web" aria-pressed="true">Web tech</button>
+              <button type="button" role="tab" data-tab="sdk" aria-pressed="false">Mobile SDKs</button>
+            </span></h2>
+          <p class="hint" id="top-hint"></p>
+          <div id="top-web" class="bars"></div>
+          <div id="top-sdk" class="bars sdk" hidden></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <span><span id="dot" class="dot"></span><span id="health">checking…</span></span>
+  <span>last crawl <b id="f-crawl">–</b></span>
+  <span>last change <b id="f-change">–</b></span>
+  <span>polling every <b>5s</b></span>
+  <span class="spacer"></span>
+  <span id="updated"></span>
+</footer>
+
+<script>
+const POLL_MS = 5000;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (n) => (n ?? 0).toLocaleString();
+const ago = (t) => {
+  if (!t) return "never";
+  const s = Math.max(0, (Date.now() - new Date(t)) / 1000);
+  if (s < 60) return `${Math.floor(s)}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+};
+const when = (t) => `<span title="${esc(new Date(t).toLocaleString())}">${ago(t)}</span>`;
+// "sdk · Networking", but just "permission" when the category only repeats the type.
+const kindLabel = (type, cat) => esc(type) + (cat && cat !== type ? " · " + esc(cat) : "");
+const companyLink = (id, name) => `<a href="#company/${id}">${esc(name)}</a>`;
+const entityLink = (type, name) => `<a href="#entity/${encodeURIComponent(type)}/${encodeURIComponent(name)}">${esc(name)}</a>`;
+
+async function getJSON(url) {
+  let r;
+  try { r = await fetch(url); }
+  catch { throw new Error("Can't reach the EntityDelta server. Is `python cli.py serve` running?"); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${r.status}`);
+  return body;
+}
+
+// ---------------------------------------------------------------- live header + stats
+
+let lastChangeId = null;
+let totals = { websites: 0, apps: 0 };
+
+async function refreshStats() {
+  try {
+    const s = await getJSON("/stats");
+    const changed = s.websites !== totals.websites || s.apps !== totals.apps;
+    totals = { websites: s.websites ?? 0, apps: s.apps ?? 0 };
+    if (changed) refreshTop();
+    $("dot").className = "dot ok";
+    $("health").textContent = "database up";
+    $("stats").innerHTML = [
+      [fmt(s.companies), "companies"],
+      [fmt(s.web_facts), "web facts"],
+      [fmt(s.mobile_facts), `mobile · ${fmt(s.apps)} apps`],
+      [fmt(s.changes_24h), "changes 24h"],
+      [ago(s.last_change_at), "last change"],
+      [ago(s.last_web_scan_at), "last web crawl"],
+    ].map(([n, l], i) => `<div class="card stat"><div class="l">${l}</div><div class="n${i === 3 ? " blue" : ""}">${n}</div></div>`).join("");
+    $("f-crawl").textContent = ago(s.last_web_scan_at);
+    $("f-change").textContent = ago(s.last_change_at);
+    $("nav-24h").textContent = fmt(s.changes_24h);
+    $("nav-web").textContent = fmt(s.web_facts);
+    $("nav-apps").textContent = fmt(s.apps);
+    $("updated").textContent = `updated ${new Date().toLocaleTimeString()}`;
+    return s;
+  } catch {
+    $("dot").className = "dot bad";
+    $("health").textContent = "database unreachable";
+    return null;
+  }
+}
+
+let topTab = "web";
+const TAB = {
+  web: { total: () => totals.websites, unit: "crawled websites" },
+  sdk: { total: () => totals.apps, unit: "scanned apps" },
+};
+
+function renderHint() {
+  const t = TAB[topTab].total();
+  $("top-hint").textContent = (t ? `Share of ${fmt(t)} ${TAB[topTab].unit}. ` : "") + "Click one to filter the feed.";
+}
+
+function showTab(tab) {
+  topTab = tab;
+  document.querySelectorAll("#top [data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === tab)));
+  $("top-web").hidden = tab !== "web";
+  $("top-sdk").hidden = tab !== "sdk";
+  renderHint();
+}
+
+async function refreshTop() {
+  // Bars are a share of all crawled websites / scanned apps, so 39 of 129 doesn't look like 100%.
+  // An older server sends no totals: then scale to the top item and leave out percentages.
+  const render = (rows, total) => {
+    if (!rows.length) return '<div class="empty">Nothing yet.</div>';
+    const base = total || Math.max(...rows.map((r) => r.companies));
+    return rows.map((r, i) => {
+      const pct = (100 * r.companies) / base;
+      const on = feedEntity === r.entity;
+      return `<button type="button" class="row${on ? " on" : ""}" data-entity="${esc(r.entity)}" aria-pressed="${on}" title="${on ? "Clear filter" : `Show only ${esc(r.entity)} changes`}">` +
+        `<span class="rank">${i + 1}</span>` +
+        `<div><div class="name"><b>${esc(r.entity)}</b><span class="cat">${esc(r.category || "")}</span></div>` +
+        `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>` +
+        `<div class="n">${fmt(r.companies)}${total ? `<small>${Math.round(pct)}%</small>` : ""}<span class="go">${on ? "clear ×" : "filter →"}</span></div></button>`;
+    }).join("");
+  };
+  try {
+    const [web, sdk] = await Promise.all([
+      getJSON("/entities/top?source=web&entity_type=technology&limit=12"),
+      getJSON("/entities/top?source=mobile&entity_type=sdk&limit=12"),
+    ]);
+    $("top-web").innerHTML = render(web, totals.websites);
+    $("top-sdk").innerHTML = render(sdk, totals.apps);
+    renderHint();
+  } catch (e) {
+    $("top-web").innerHTML = $("top-sdk").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+
+// ---------------------------------------------------------------- views
+
+const ICON = {
+  web: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c2 2.2 2 10.4 0 12.6M8 1.7c-2 2.2-2 10.4 0 12.6"/></svg>',
+  mobile: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="4" y="1.5" width="8" height="13" rx="1.8"/><path d="M7 12.2h2"/></svg>',
+};
+const srcCell = (c) => `<td class="src" title="${esc(c.source === "web" ? "Website" : "Android app")}: ${esc(c.subject)}">` +
+  `<span class="srcb">${ICON[c.source] || ""}${c.source === "web" ? "Web" : "Mobile"}</span></td>`;
+
+// Rows from the same scan (same company, same second) read as one batch: time and company shown once.
+function changeTable(rows, { company = true, fresh = new Set() } = {}) {
+  if (!rows.length) return '<div class="empty">No changes yet. Run <code>python cli.py crawl</code> or <code>scan-apks</code>.</div>';
+  const key = (c) => c && `${c.company_id}|${c.source}|${String(c.detected_at).slice(0, 19)}`;
+  return `<table><thead><tr><th>When</th>${company ? "<th>Company</th>" : ""}<th>Change</th><th>Source</th><th>Entity</th></tr></thead><tbody>` +
+    rows.map((c, i) => {
+      const cont = key(c) === key(rows[i - 1]);
+      const more = key(c) === key(rows[i + 1]);
+      const cls = [fresh.has(c.id) && "new", cont && "cont", more && "grouped"].filter(Boolean).join(" ");
+      return `<tr class="${cls}"><td class="when">${cont ? "" : when(c.detected_at)}</td>` +
+        (company ? `<td>${cont ? "" : companyLink(c.company_id, c.canonical_name)}</td>` : "") +
+        `<td><span class="pill ${esc(c.change_type)}">${esc(c.change_type)}</span></td>` + srcCell(c) +
+        `<td>${entityLink(c.entity_type, c.entity)}<div class="muted small">${kindLabel(c.entity_type, c.category)}</div></td></tr>`;
+    }).join("") +
+    "</tbody></table>";
+}
+
+let feed = [];
+let feedSource = "all";
+let feedEntity = null;
+let paused = false;
+
+function renderTicker() {
+  if (!feed.length) return;
+  $("ticker").innerHTML = feed.slice(0, 40).map((c) =>
+    `<span class="tick"><b>${esc(c.canonical_name)}</b> <span class="${c.change_type === "added" ? "up" : "down"}">${c.change_type === "added" ? "+" : "−"}${esc(c.entity)}</span> ${esc(c.source)} · ${ago(c.detected_at)}</span>`).join("");
+}
+
+function rememberCompany(c) {
+  const list = JSON.parse(localStorage.getItem("ed-recent") || "[]").filter((r) => r.id !== c.id);
+  list.unshift({ id: c.id, name: c.canonical_name, n: c.current.length });
+  localStorage.setItem("ed-recent", JSON.stringify(list.slice(0, 8)));
+  renderRecent();
+}
+
+function renderRecent() {
+  const list = JSON.parse(localStorage.getItem("ed-recent") || "[]");
+  if (!list.length) return;
+  $("recent").innerHTML = list.map((r) => `<a href="#company/${r.id}"><span class="ico">${esc(r.name[0] || "?")}</span><span class="t">${esc(r.name)}<div class="small" style="color:var(--dim)">${r.n} ${r.n === 1 ? "fact" : "facts"} · #${r.id}</div></span></a>`).join("");
+}
+
+function renderFeed(fresh = new Set()) {
+  renderTicker();
+  if (location.hash && location.hash !== "#") return;
+  const rows = feed;
+  const seg = ["all", "web", "mobile"].map((s) => `<button type="button" data-source="${s}" aria-pressed="${s === feedSource}">${s}</button>`).join("");
+  $("view").innerHTML =
+    `<h2><span><span class="dot ${paused ? "" : "live"}"></span>Live change feed <span class="meta">&nbsp;${feed.length} shown</span>` +
+    (feedEntity ? ` &nbsp;<span class="chip">${esc(feedEntity)}<button type="button" id="clear-entity" aria-label="Clear filter">×</button></span>` : "") + `</span>` +
+    `<span class="seg">${seg} <button type="button" id="pause">${paused ? "resume" : "pause"}</button></span></h2>` +
+    `<div class="scroll">${changeTable(rows, { fresh })}</div>`;
+}
+
+const sourceParam = () => (feedSource === "all" ? "" : `&source=${feedSource}`) +
+  (feedEntity ? `&entity=${encodeURIComponent(feedEntity)}` : "");
+
+async function loadFeed() {
+  try {
+    feed = await getJSON(`/changes/recent?limit=100${sourceParam()}`);
+    lastChangeId = feed[0]?.id ?? 0;
+    if (feedEntity) feed = feed.filter((c) => c.entity === feedEntity);  // in case the server is older and ignored ?entity=
+    renderFeed();
+  }
+  catch (e) { $("view").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+async function pollFeed() {
+  if (paused || lastChangeId === null) return lastChangeId === null && loadFeed();
+  const fresh = await getJSON(`/changes/recent?limit=100&after_id=${lastChangeId}${sourceParam()}`).catch(() => []);
+  if (!fresh.length) return renderFeed();  // re-render so "Xs ago" stays current
+  lastChangeId = fresh[0].id;
+  feed = fresh.filter((c) => !feedEntity || c.entity === feedEntity).concat(feed).slice(0, 200);
+  renderFeed(new Set(fresh.map((c) => c.id)));
+  refreshTop();
+}
+
+async function showCompany(id) {
+  $("view").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const since = new Date(Date.now() - 90 * 864e5).toISOString();
+    const [c, ch] = await Promise.all([getJSON(`/companies/${id}`), getJSON(`/companies/${id}/changes?since=${since}&limit=500`)]);
+    rememberCompany(c);
+    const ids = c.identifiers.map((i) => `<code>${esc(i.kind)}=${esc(i.value)}</code>`).join("");
+    const facts = c.current.length
+      ? `<table><thead><tr><th>Source</th><th>Entity</th><th>Evidence</th><th>First seen</th></tr></thead><tbody>` +
+        c.current.map((f) => `<tr><td>${esc(f.source)}<div class="muted small">${esc(f.subject)}</div></td>` +
+          `<td>${entityLink(f.entity_type, f.entity)}<div class="muted small">${kindLabel(f.entity_type, f.category)}</div></td>` +
+          `<td class="ev">${esc((f.evidence || []).join(", "))}</td><td class="when">${when(f.first_seen)}</td></tr>`).join("") +
+        "</tbody></table>"
+      : '<div class="empty">No current facts.</div>';
+    $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div>` +
+      `<h2>Company ${c.id}: ${esc(c.canonical_name)}</h2><p class="ids">${ids}</p>` +
+      `<h2>Current facts (${c.current.length})</h2><div class="scroll">${facts}</div>` +
+      `<h2 style="margin-top:20px">Changes, last 90 days</h2><div class="scroll">${changeTable(ch.reverse(), { company: false })}</div>`;
+  } catch (e) { $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div><div class="err">${esc(e.message)}</div>`; }
+}
+
+async function showEntity(type, name) {
+  $("view").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const rows = await getJSON(`/entities/${encodeURIComponent(type)}/${encodeURIComponent(name)}/companies?limit=500`);
+    const body = rows.length
+      ? `<table><thead><tr><th>Company</th><th>Source</th><th>Since</th></tr></thead><tbody>` +
+        rows.map((r) => `<tr><td>${companyLink(r.id, r.canonical_name)}</td><td>${esc(r.source)}<div class="muted small">${esc(r.subject)}</div></td><td class="when">${when(r.first_seen)}</td></tr>`).join("") +
+        "</tbody></table>"
+      : '<div class="empty">No company uses this right now.</div>';
+    $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div>` +
+      `<h2>${esc(name)} <span class="muted small">${esc(type)} · ${rows.length} companies</span></h2><div class="scroll">${body}</div>`;
+  } catch (e) { $("view").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+// Setting the same hash fires no "hashchange", so re-render explicitly in that case.
+function go(hash) {
+  if (location.hash.slice(1) === hash) route();
+  else location.hash = hash;
+}
+
+function route() {
+  const [view, a, b] = location.hash.slice(1).split("/");
+  if (view === "company" && a) return showCompany(a);
+  if (view === "entity" && a && b) return showEntity(decodeURIComponent(a), decodeURIComponent(b));
+  renderFeed();
+}
+
+// ---------------------------------------------------------------- events
+
+// ---------------------------------------------------------------- search box with suggestions
+
+let hits = [];
+let active = -1;
+let searchSeq = 0;
+
+function showSuggest(open) {
+  $("suggest").hidden = !open;
+  $("value").setAttribute("aria-expanded", String(open));
+}
+
+function renderSuggest(q) {
+  if (!hits.length) {
+    $("suggest").innerHTML = `<li class="muted" aria-disabled="true">No company matches “${esc(q)}”</li>`;
+    return showSuggest(true);
+  }
+  const mark = (v) => {
+    const i = v.toLowerCase().indexOf(q.toLowerCase());
+    return i < 0 ? esc(v) : esc(v.slice(0, i)) + "<mark>" + esc(v.slice(i, i + q.length)) + "</mark>" + esc(v.slice(i + q.length));
+  };
+  $("suggest").innerHTML = hits.map((h, i) =>
+    `<li role="option" data-i="${i}" aria-selected="${i === active}"><span>${mark(h.value)}</span>` +
+    `<span class="k">${h.kind === "domain" ? "website" : "Android app"} · #${h.company_id}</span></li>`).join("");
+  showSuggest(true);
+}
+
+// "https://www.duckduckgo.com/about" -> "duckduckgo.com", so pasted URLs match stored domains.
+const searchText = (v) => v.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
+
+async function suggest() {
+  const q = searchText($("value").value);
+  const seq = ++searchSeq;
+  if (!q) { hits = []; return showSuggest(false); }
+  const rows = await getJSON(`/companies/search?${new URLSearchParams({ q, limit: 8 })}`).catch(() => []);
+  if (seq !== searchSeq) return;  // a newer keystroke already answered
+  hits = rows; active = rows.length ? 0 : -1;
+  renderSuggest(q);
+}
+
+function pick(h) {
+  $("value").value = h.value;
+  showSuggest(false);
+  go(`company/${h.company_id}`);
+}
+
+let debounce;
+$("value").addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(suggest, 150); });
+$("value").addEventListener("focus", () => { if ($("value").value.trim()) suggest(); });
+$("value").addEventListener("blur", () => setTimeout(() => showSuggest(false), 150));
+$("value").addEventListener("keydown", (ev) => {
+  if ($("suggest").hidden || !hits.length) return;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    ev.preventDefault();
+    active = (active + (ev.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+    renderSuggest(searchText($("value").value));
+  } else if (ev.key === "Escape") showSuggest(false);
+});
+$("suggest").addEventListener("mousedown", (ev) => {
+  const li = ev.target.closest("li[data-i]");
+  if (li) { ev.preventDefault(); pick(hits[+li.dataset.i]); }
+});
+
+$("lookup").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!$("suggest").hidden && hits[active]) return pick(hits[active]);
+  const value = $("value").value.trim();
+  showSuggest(false);
+  // Full URLs like https://www.duckduckgo.com/about still work: try them as a domain, then as a package.
+  let lastError;
+  for (const kind of ["domain", "package"]) {
+    try {
+      const c = await getJSON(`/companies/lookup?${new URLSearchParams({ [kind]: value })}`);
+      go(`company/${c.id}`);
+      return;
+    } catch (e) { lastError = lastError || e; }
+  }
+  $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div><div class="err">${esc(lastError.message)}</div>`;
+});
+
+$("view").addEventListener("click", (ev) => {
+  if (ev.target.closest(".crumbs a")) { ev.preventDefault(); history.pushState(null, "", location.pathname); route(); return; }
+  const src = ev.target.dataset?.source;
+  if (src) { feedSource = src; loadFeed(); }
+  if (ev.target.id === "pause") { paused = !paused; renderFeed(); }
+  if (ev.target.id === "clear-entity") setEntity(null);
+});
+
+function setEntity(name) {
+  feedEntity = feedEntity === name ? null : name;
+  refreshTop();
+  if (location.hash && location.hash !== "#") history.pushState(null, "", location.pathname);
+  loadFeed().then(route);
+}
+
+$("top").addEventListener("click", (ev) => {
+  const tab = ev.target.closest("[data-tab]");
+  if (tab) return showTab(tab.dataset.tab);
+  const row = ev.target.closest("[data-entity]");
+  if (row) setEntity(row.dataset.entity);
+});
+
+// ⌘K / Ctrl+K (or "/") jumps to search from anywhere.
+$("kbd").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
+document.addEventListener("keydown", (ev) => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  if ((ev.key.toLowerCase() === "k" && (ev.metaKey || ev.ctrlKey)) || (ev.key === "/" && !typing)) {
+    ev.preventDefault(); $("value").focus(); $("value").select();
+  }
+});
+$("value").addEventListener("focus", () => { $("kbd").hidden = true; });
+$("value").addEventListener("blur", () => { $("kbd").hidden = !!$("value").value; });
+
+document.querySelector("aside").addEventListener("click", (ev) => {
+  const j = ev.target.closest("[data-jump]");
+  if (j) { ev.preventDefault(); showTab(j.dataset.jump === "top-sdk" ? "sdk" : "web"); $("top").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+});
+
+window.addEventListener("hashchange", route);
+window.addEventListener("popstate", route);
+
+(async () => {
+  renderRecent();
+  await Promise.all([refreshStats(), loadFeed()]);
+  route();
+  setInterval(() => { refreshStats(); pollFeed(); }, POLL_MS);
+})();
+</script>
+</body>
+</html>

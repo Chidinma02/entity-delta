@@ -60,3 +60,28 @@ def test_scan_apks_and_export(db, tmp_path):
 
     stdout = invoke("export-changes", "--since", "2000-01-01T00:00:00").output
     assert stdout.count("\n") == len(rows)
+
+
+def test_crawl_every_repeats_until_interrupted(db, tmp_path, monkeypatch):
+    runs = []
+
+    async def fake_crawl_all(pool, domains, concurrency):
+        runs.append(domains)
+        if len(runs) == 2:
+            raise RuntimeError("db restarting")  # a failed run is logged, the loop keeps going
+        return [{"domain": d, "ok": True, "added": 0, "removed": 0, "error": None} for d in domains]
+
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 3:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("ingest.web_crawler.crawl_all", fake_crawl_all)
+    monkeypatch.setattr("cli.time.sleep", fake_sleep)
+    f = tmp_path / "d.txt"
+    f.write_text("acme.com\n")
+    out = invoke("crawl", "--domains", str(f), "--every", "0.5").output
+    assert len(runs) == 3 and sleeps == [30.0, 30.0, 30.0]
+    assert "crawl failed: RuntimeError" in out and "stopped" in out

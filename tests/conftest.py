@@ -1,7 +1,7 @@
 """Shared fixtures.
 
 DB-backed tests use a separate database (`entitydelta_test`, created automatically on the
-docker-compose Postgres) so real data is never touched. They are skipped if Postgres is down.
+local Postgres (./scripts/dev-db.sh)) so real data is never touched. They are skipped if Postgres is down.
 Override with TEST_DATABASE_URL.
 """
 
@@ -31,7 +31,7 @@ def db_dsn() -> str:
             if not c.execute("SELECT 1 FROM pg_database WHERE datname = %s", (dbname,)).fetchone():
                 c.execute(f'CREATE DATABASE "{dbname}"')
     except psycopg.OperationalError as e:
-        pytest.skip(f"Postgres not reachable ({e.__class__.__name__}); run `docker compose up -d`")
+        pytest.skip(f"Postgres not reachable ({e.__class__.__name__}); run `./scripts/dev-db.sh start`")
     with psycopg.connect(TEST_DSN, autocommit=True) as c:
         c.execute(SCHEMA_PATH.read_text())
     return TEST_DSN

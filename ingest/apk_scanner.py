@@ -1,7 +1,7 @@
 """Static APK analysis. Nothing is executed or installed: the APK is only read as a zip.
 
 Extracts from each APK:
-  * AndroidManifest.xml (binary AXML, parsed here): package, version, SDK levels, permissions, components
+  * AndroidManifest.xml (binary AXML, decoded with pyaxmlparser): package, version, SDK levels, permissions, components
   * classes*.dex: class descriptors (`Lcom/foo/Bar;`) found in the raw bytes
   * lib/<abi>/*.so: bundled native library names
 and matches them against signatures/mobile_sdks.json.
@@ -12,25 +12,22 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import logging
 import re
-import struct
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pyaxmlparser.axmlprinter import AXMLPrinter
+
 SIGNATURES_PATH = Path(__file__).resolve().parent.parent / "signatures" / "mobile_sdks.json"
 
 MAX_MANIFEST = 20 * 1024 * 1024
 MAX_DEX = 100 * 1024 * 1024  # per dex file; guards against zip bombs
 
-# AXML chunk types
-_RES_XML = 0x0003
-_STRING_POOL = 0x0001
-_START_ELEMENT = 0x0102
-# typed value data types
-_T_STRING, _T_DEC, _T_HEX, _T_BOOL = 0x03, 0x10, 0x11, 0x12
+_ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
 _DEX_CLASS_RE = re.compile(rb"L((?:[A-Za-z_$][\w$]*/)+[A-Za-z_$][\w$]*);")
 _COMPONENT_TAGS = {"activity", "activity-alias", "service", "receiver", "provider"}
@@ -61,104 +58,51 @@ class ApkScan:
     sdks: dict[str, dict]
 
 
-# ---------------------------------------------------------------- AXML parsing
+# ---------------------------------------------------------------- manifest
+
+# pyaxmlparser logs every quirk it meets in a manifest; we only care whether it parsed.
+logging.getLogger("pyaxmlparser").setLevel(logging.CRITICAL)
 
 
-def _read_string_pool(buf: bytes, start: int) -> list[str]:
-    header_size = struct.unpack_from("<H", buf, start + 2)[0]
-    count, _styles, flags, strings_start = struct.unpack_from("<IIII", buf, start + 8)
-    utf8 = bool(flags & 0x100)
-    offsets = struct.unpack_from(f"<{count}I", buf, start + header_size)
-    base = start + strings_start
-    out: list[str] = []
-    for off in offsets:
-        p = base + off
-        if utf8:
-            n = buf[p]
-            p += 1
-            if n & 0x80:
-                n = ((n & 0x7F) << 8) | buf[p]
-                p += 1
-            blen = buf[p]
-            p += 1
-            if blen & 0x80:
-                blen = ((blen & 0x7F) << 8) | buf[p]
-                p += 1
-            out.append(buf[p : p + blen].decode("utf-8", "replace"))
-        else:
-            n = struct.unpack_from("<H", buf, p)[0]
-            p += 2
-            if n & 0x8000:
-                n = ((n & 0x7FFF) << 16) | struct.unpack_from("<H", buf, p)[0]
-                p += 2
-            out.append(buf[p : p + n * 2].decode("utf-16-le", "replace"))
-    return out
+def _int(v: str | None) -> int | None:
+    """Manifest numbers arrive as text; SDK levels can also be codenames like "S"."""
+    try:
+        return int(v, 0) if v is not None else None
+    except ValueError:
+        return None
 
 
 def parse_manifest(data: bytes) -> Manifest:
     """Parse a binary AndroidManifest.xml."""
-    if len(data) < 8 or struct.unpack_from("<H", data, 0)[0] != _RES_XML:
+    try:
+        axml = AXMLPrinter(data)
+        root = axml.get_xml_obj() if axml.is_valid() else None
+    except Exception as e:  # the library raises assorted errors on corrupt input
+        raise ApkError(f"unreadable binary manifest: {e}") from e
+    if root is None or root.tag != "manifest":
         raise ApkError("not a binary AXML manifest")
-    strings: list[str] = []
-    m = Manifest()
-    pos = struct.unpack_from("<H", data, 2)[0]  # header size (8)
-    total = min(struct.unpack_from("<I", data, 4)[0], len(data))
 
-    def s(i: int) -> str | None:
-        return strings[i] if 0 <= i < len(strings) else None
+    def attr(el, name: str) -> str | None:
+        # Real APKs put attributes in the android: namespace; "package" never is.
+        return el.get(_ANDROID_NS + name, el.get(name))
 
-    while pos + 8 <= total:
-        ctype, _hsize, csize = struct.unpack_from("<HHI", data, pos)
-        if csize < 8:
-            break
-        if ctype == _STRING_POOL:
-            strings = _read_string_pool(data, pos)
-        elif ctype == _START_ELEMENT:
-            name_idx = struct.unpack_from("<i", data, pos + 20)[0]
-            attr_start, attr_size, attr_count = struct.unpack_from("<HHH", data, pos + 24)
-            tag = s(name_idx)
-            attrs: dict[str, Any] = {}
-            for i in range(attr_count):
-                a = pos + 16 + attr_start + i * attr_size
-                _ns, an, raw = struct.unpack_from("<iii", data, a)
-                _sz, _res, dtype, dval = struct.unpack_from("<HBBI", data, a + 12)
-                if raw != -1:
-                    val: Any = s(raw)
-                elif dtype == _T_STRING:
-                    val = s(dval)
-                elif dtype == _T_DEC:
-                    val = struct.unpack("<i", struct.pack("<I", dval))[0]
-                elif dtype == _T_HEX:
-                    val = dval
-                elif dtype == _T_BOOL:
-                    val = bool(dval)
-                else:
-                    val = dval
-                if (key := s(an)) is not None:
-                    attrs[key] = val
-            _apply_element(m, tag, attrs)
-        pos += csize
+    m = Manifest(
+        package=root.get("package"),
+        version_name=attr(root, "versionName"),
+        version_code=_int(attr(root, "versionCode")),
+    )
+    for sdk in root.iter("uses-sdk"):
+        m.min_sdk = _int(attr(sdk, "minSdkVersion"))
+        m.target_sdk = _int(attr(sdk, "targetSdkVersion"))
+    for el in root.iter("uses-permission", "uses-permission-sdk-23"):
+        name = attr(el, "name")
+        if name and name not in m.permissions:
+            m.permissions.append(name)
+    for el in root.iter(*_COMPONENT_TAGS):
+        name = attr(el, "name")
+        if name:
+            m.components.append(m.package + name if name.startswith(".") and m.package else name)
     return m
-
-
-def _apply_element(m: Manifest, tag: str | None, a: dict[str, Any]) -> None:
-    if tag == "manifest":
-        m.package = a.get("package")
-        vn = a.get("versionName")
-        m.version_name = str(vn) if vn is not None else None
-        vc = a.get("versionCode")
-        m.version_code = int(vc) if isinstance(vc, int) else None
-    elif tag == "uses-sdk":
-        m.min_sdk = a.get("minSdkVersion") if isinstance(a.get("minSdkVersion"), int) else None
-        m.target_sdk = a.get("targetSdkVersion") if isinstance(a.get("targetSdkVersion"), int) else None
-    elif tag in ("uses-permission", "uses-permission-sdk-23"):
-        if isinstance(a.get("name"), str) and a["name"] not in m.permissions:
-            m.permissions.append(a["name"])
-    elif tag in _COMPONENT_TAGS and isinstance(a.get("name"), str):
-        name = a["name"]
-        if name.startswith(".") and m.package:
-            name = m.package + name
-        m.components.append(name)
 
 
 # ---------------------------------------------------------------- DEX / libs

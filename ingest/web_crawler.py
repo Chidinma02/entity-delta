@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from selectolax.lexbor import LexborHTMLParser as HTMLParser
+from lxml import etree
+from pyquery import PyQuery
 
 from db.diff_engine import sync_state
 from db.resolver import normalize_domain, resolve_company
@@ -23,6 +24,19 @@ MAX_BODY = 2_000_000
 
 def load_signatures(path: Path = SIGNATURES_PATH) -> dict[str, dict]:
     return json.loads(path.read_text())["technologies"]
+
+
+def parse_html(html: str) -> PyQuery:
+    """Parse an HTML document with pyquery; broken or empty markup yields an empty document."""
+    try:
+        return PyQuery((html or "").strip() or "<html></html>", parser="html")
+    except (etree.ParserError, ValueError):
+        return PyQuery("<html></html>", parser="html")
+
+
+def page_title(doc: PyQuery) -> str | None:
+    text = doc("title").eq(0).text().strip()
+    return text[:300] or None
 
 
 def _any(patterns: list[str], haystacks: list[str]) -> str | None:
@@ -41,12 +55,10 @@ def detect_technologies(
     signatures: Mapping[str, Mapping[str, Any]],
 ) -> dict[str, dict]:
     """Return {tech: {"category": str, "evidence": [str, ...]}} for every signature that matches."""
-    tree = HTMLParser(html or "")
-    assets = [n.attributes.get("src") or "" for n in tree.css("script[src]")]
-    assets += [n.attributes.get("href") or "" for n in tree.css("link[href]")]
-    metas = {
-        (n.attributes.get("name") or "").lower(): n.attributes.get("content") or "" for n in tree.css("meta[name]")
-    }
+    doc = parse_html(html)
+    assets = [el.get("src") or "" for el in doc("script[src]")]
+    assets += [el.get("href") or "" for el in doc("link[href]")]
+    metas = {(el.get("name") or "").lower(): el.get("content") or "" for el in doc("meta[name]")}
     hdrs = {k.lower(): v for k, v in headers.items()}
     cookie_names = list(cookies)
 
@@ -94,8 +106,7 @@ async def crawl_domain(
             last_err = f"{type(e).__name__}: {e}"[:300]
             continue
         html = resp.text[:MAX_BODY]
-        title_node = HTMLParser(html).css_first("title")
-        title = title_node.text(strip=True)[:300] if title_node else None
+        title = page_title(parse_html(html))
         # 4xx/5xx pages (bot walls, errors) say little about the real stack: don't diff against them.
         ok = resp.status_code < 400
         return CrawlResult(

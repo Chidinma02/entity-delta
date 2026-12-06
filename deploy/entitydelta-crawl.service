@@ -1,0 +1,9 @@
+[Unit]
+Description=EntityDelta one-shot web crawl
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/entity-delta
+ExecStart=/usr/bin/env nix develop -c python cli.py crawl

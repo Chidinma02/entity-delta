@@ -9,36 +9,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python: ["3.11", "3.12", "3.13"]
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_USER: entity
-          POSTGRES_PASSWORD: entity
-          POSTGRES_DB: entitydelta
-        ports: ["5434:5432"]
-        options: >-
-          --health-cmd "pg_isready -U entity" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-      - run: pip install -e ".[dev]"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: python cli.py init-db
-      - run: pytest -v
-      - name: Live tests (scheduled / manual only)
+      - uses: cachix/install-nix-action@v30
+      - name: Start Postgres
+        run: nix develop -c ./scripts/dev-db.sh start
+      - name: Lint
+        run: nix develop -c sh -c "ruff check . && ruff format --check ."
+      - name: Tests
+        run: nix develop -c sh -c "python cli.py init-db && pytest -v"
+      - name: Live tests (scheduled only)
         if: github.event_name == 'schedule'
-        run: pytest -v -m live
-
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t entity-delta .
+        run: nix develop -c pytest -v -m live

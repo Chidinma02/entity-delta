@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -29,19 +30,41 @@ def init_db_cmd() -> None:
 def crawl(
     domains: Path = typer.Option(Path("data/domains.txt"), exists=True, help="One domain per line"),
     concurrency: int = typer.Option(20, min=1, max=200),
+    every: float = typer.Option(
+        0, min=0, help="Keep running: re-crawl every N minutes (0 = crawl once). Stop with Ctrl+C."
+    ),
 ) -> None:
     """Crawl domains, detect web technologies, record changes."""
+    while True:
+        try:
+            _crawl_once(domains, concurrency)
+        except Exception as e:  # one bad run (e.g. DB restart) must not kill a long-running crawler
+            if not every:
+                raise
+            typer.echo(f"crawl failed: {type(e).__name__}: {e}", err=True)
+        if not every:
+            return
+        typer.echo(f"next crawl in {every:g} min (Ctrl+C to stop)")
+        try:
+            time.sleep(every * 60)
+        except KeyboardInterrupt:
+            typer.echo("stopped")
+            return
+
+
+def _crawl_once(domains: Path, concurrency: int) -> None:
     from db.connection import open_pool
     from ingest.web_crawler import crawl_all, read_domains
 
     async def run():
         async with open_pool() as pool:
-            return await crawl_all(pool, read_domains(domains), concurrency)
+            return await crawl_all(pool, read_domains(domains), concurrency)  # re-read: edits apply next run
 
+    started = datetime.now()
     results = asyncio.run(run())
     ok = sum(r["ok"] for r in results)
     typer.echo(
-        f"{ok}/{len(results)} fetched | +{sum(r['added'] for r in results)} "
+        f"[{started:%H:%M:%S}] {ok}/{len(results)} fetched | +{sum(r['added'] for r in results)} "
         f"-{sum(r['removed'] for r in results)} technology changes"
     )
     for r in results:

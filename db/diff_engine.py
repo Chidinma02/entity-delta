@@ -171,7 +171,12 @@ async def fetch_changes(
     return await cur.fetchall()
 
 
+def _json_default(o: Any) -> str:
+    # ISO 8601 with a "T", matching the JSON API (str(datetime) would use a space).
+    return o.isoformat() if isinstance(o, datetime) else str(o)
+
+
 def to_jsonl(rows: Iterable[Mapping[str, Any]]) -> Iterable[str]:
     """One JSON object per line: the hourly update-file format."""
     for r in rows:
-        yield json.dumps(r, default=str, separators=(",", ":")) + "\n"
+        yield json.dumps(r, default=_json_default, separators=(",", ":")) + "\n"
