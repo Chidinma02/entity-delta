@@ -83,6 +83,10 @@
   .stat .l { font:11px var(--mono); color:var(--dim); letter-spacing:.1em; text-transform:uppercase; }
   .stat .n { font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:4px; }
   .stat .n.blue { color:var(--accent); }
+  a.stat.link { color:inherit; text-decoration:none; cursor:pointer; transition:border-color .12s; }
+  a.stat.link:hover { border-color:var(--accent); }
+  .filter { width:100%; max-width:320px; margin:0 0 12px; padding:7px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:6px; color:var(--fg); font:inherit; }
+  tr.row-link { cursor:pointer; } tr.row-link:hover td { background:var(--panel2); }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:1px; }
   .dot.ok, .dot.live { background:var(--add); } .dot.bad { background:var(--rm); }
   .dot.live { animation:pulse 2s infinite; }
@@ -173,6 +177,7 @@
       <h3>WORKSPACE</h3>
       <nav>
         <a href="#" id="nav-feed" class="on">Live feed <span class="badge" id="nav-24h">0</span></a>
+        <a href="#companies" id="nav-companies">Companies <span class="badge" id="nav-co">0</span></a>
         <a href="#" data-jump="top-web">Web technologies <span class="badge" id="nav-web">0</span></a>
         <a href="#" data-jump="top-sdk">Mobile SDKs <span class="badge" id="nav-apps">0</span></a>
         <a href="/docs">API docs</a>
@@ -257,12 +262,15 @@ async function refreshStats() {
     $("health").textContent = "database up";
     $("stats").innerHTML = [
       [fmt(s.companies), "companies"],
-      [fmt(s.web_facts), "web facts"],
+      [fmt(s.web_facts), "web detections"],
       [fmt(s.mobile_facts), `mobile · ${fmt(s.apps)} apps`],
       [fmt(s.changes_24h), "changes 24h"],
       [ago(s.last_change_at), "last change"],
       [ago(s.last_web_scan_at), "last web crawl"],
-    ].map(([n, l], i) => `<div class="card stat"><div class="l">${l}</div><div class="n${i === 3 ? " blue" : ""}">${n}</div></div>`).join("");
+    ].map(([n, l], i) => i === 0
+      ? `<a href="#companies" class="card stat link" title="Browse all companies"><div class="l">${l} →</div><div class="n">${n}</div></a>`
+      : `<div class="card stat"><div class="l">${l}</div><div class="n${i === 3 ? " blue" : ""}">${n}</div></div>`).join("");
+    $("nav-co").textContent = fmt(s.companies);
     $("f-crawl").textContent = ago(s.last_web_scan_at);
     $("f-change").textContent = ago(s.last_change_at);
     $("nav-24h").textContent = fmt(s.changes_24h);
@@ -372,7 +380,7 @@ function rememberCompany(c) {
 function renderRecent() {
   const list = JSON.parse(localStorage.getItem("ed-recent") || "[]");
   if (!list.length) return;
-  $("recent").innerHTML = list.map((r) => `<a href="#company/${r.id}"><span class="ico">${esc(r.name[0] || "?")}</span><span class="t">${esc(r.name)}<div class="small" style="color:var(--dim)">${r.n} ${r.n === 1 ? "fact" : "facts"} · #${r.id}</div></span></a>`).join("");
+  $("recent").innerHTML = list.map((r) => `<a href="#company/${r.id}"><span class="ico">${esc(r.name[0] || "?")}</span><span class="t">${esc(r.name)}<div class="small" style="color:var(--dim)">${r.n} detected</div></span></a>`).join("");
 }
 
 function renderFeed(fresh = new Set()) {
@@ -423,10 +431,10 @@ async function showCompany(id) {
           `<td>${entityLink(f.entity_type, f.entity)}<div class="muted small">${kindLabel(f.entity_type, f.category)}</div></td>` +
           `<td class="ev">${esc((f.evidence || []).join(", "))}</td><td class="when">${when(f.first_seen)}</td></tr>`).join("") +
         "</tbody></table>"
-      : '<div class="empty">No current facts.</div>';
+      : '<div class="empty">Nothing detected right now.</div>';
     $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div>` +
       `<h2>Company ${c.id}: ${esc(c.canonical_name)}</h2><p class="ids">${ids}</p>` +
-      `<h2>Current facts (${c.current.length})</h2><div class="scroll">${facts}</div>` +
+      `<h2>Detected now (${c.current.length})</h2><div class="scroll">${facts}</div>` +
       `<h2 style="margin-top:20px">Changes, last 90 days</h2><div class="scroll">${changeTable(ch.reverse(), { company: false })}</div>`;
   } catch (e) { $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div><div class="err">${esc(e.message)}</div>`; }
 }
@@ -445,6 +453,36 @@ async function showEntity(type, name) {
   } catch (e) { $("view").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
+let companies = [];
+
+function renderCompanies() {
+  const box = $("co-rows");
+  if (!box) return;
+  const q = $("co-filter").value.trim().toLowerCase();
+  const rows = companies.filter((c) => !q || c.name.toLowerCase().includes(q) || (c.domain || "").includes(q));
+  $("co-count").textContent = `${rows.length} of ${companies.length}`;
+  box.innerHTML = rows.length
+    ? rows.map((c) => `<tr class="row-link" data-id="${c.id}"><td>${companyLink(c.id, c.name)}</td>` +
+        `<td>${esc(c.domain || "–")}</td><td>${fmt(c.fact_count)}</td>` +
+        `<td class="when">${c.last_crawled_at ? when(c.last_crawled_at) : "never"}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">No company matches “${esc(q)}”</td></tr>`;
+}
+
+async function showCompanies() {
+  $("view").innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    companies = await getJSON("/companies?limit=5000");
+    $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div>` +
+      `<h2>Companies <span class="muted small" id="co-count"></span></h2>` +
+      `<input id="co-filter" class="filter" placeholder="Filter by name or domain" aria-label="Filter companies">` +
+      `<div class="scroll"><table><thead><tr><th>Company</th><th>Domain</th><th>Detected</th><th>Last crawled</th></tr></thead>` +
+      `<tbody id="co-rows"></tbody></table></div>`;
+    renderCompanies();
+    $("co-filter").addEventListener("input", renderCompanies);
+    $("co-filter").focus();
+  } catch (e) { $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div><div class="err">${esc(e.message)}</div>`; }
+}
+
 // Setting the same hash fires no "hashchange", so re-render explicitly in that case.
 function go(hash) {
   if (location.hash.slice(1) === hash) route();
@@ -453,6 +491,9 @@ function go(hash) {
 
 function route() {
   const [view, a, b] = location.hash.slice(1).split("/");
+  $("nav-feed").classList.toggle("on", !view);
+  $("nav-companies").classList.toggle("on", view === "companies");
+  if (view === "companies") return showCompanies();
   if (view === "company" && a) return showCompany(a);
   if (view === "entity" && a && b) return showEntity(decodeURIComponent(a), decodeURIComponent(b));
   renderFeed();
@@ -482,7 +523,7 @@ function renderSuggest(q) {
   };
   $("suggest").innerHTML = hits.map((h, i) =>
     `<li role="option" data-i="${i}" aria-selected="${i === active}"><span>${mark(h.value)}</span>` +
-    `<span class="k">${h.kind === "domain" ? "website" : "Android app"} · #${h.company_id}</span></li>`).join("");
+    `<span class="k">${h.kind === "domain" ? "website" : "Android app"}</span></li>`).join("");
   showSuggest(true);
 }
 
@@ -541,6 +582,8 @@ $("lookup").addEventListener("submit", async (ev) => {
 
 $("view").addEventListener("click", (ev) => {
   if (ev.target.closest(".crumbs a")) { ev.preventDefault(); history.pushState(null, "", location.pathname); route(); return; }
+  const row = ev.target.closest("tr.row-link");
+  if (row && !ev.target.closest("a")) { go(`company/${row.dataset.id}`); return; }
   const src = ev.target.dataset?.source;
   if (src) { feedSource = src; loadFeed(); }
   if (ev.target.id === "pause") { paused = !paused; renderFeed(); }

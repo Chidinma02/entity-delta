@@ -59,6 +59,17 @@ def test_search_matches_part_of_domain_or_package(client):
     assert client.get("/companies/search", params={"q": ""}).status_code == 422
 
 
+def test_list_companies(client):
+    rows = client.get("/companies").json()
+    assert [r["domain"] for r in rows] == ["acme.com", "beta.io"]  # most facts first
+    acme = rows[0]
+    assert acme["name"] == "acme.com" and acme["fact_count"] >= 3 and acme["last_crawled_at"]
+    assert set(acme) == {"id", "name", "domain", "fact_count", "last_crawled_at"}
+    assert [r["domain"] for r in client.get("/companies", params={"q": "example.app"}).json()] == ["acme.com"]
+    assert [r["domain"] for r in client.get("/companies", params={"q": "BET"}).json()] == ["beta.io"]
+    assert client.get("/companies", params={"q": "%"}).json() == []
+
+
 def test_get_company_and_its_changes(client):
     cid = client.get("/companies/lookup", params={"domain": "acme.com"}).json()["id"]
     c = client.get(f"/companies/{cid}").json()

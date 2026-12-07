@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from db.connection import get_dsn
 from db.diff_engine import fetch_changes, to_jsonl
@@ -228,6 +228,44 @@ async def lookup(
     if not row:
         raise HTTPException(404, f"no company for {kind}={value}")
     return await _company(request.app.state.pool, row["company_id"])
+
+
+class CompanyRow(BaseModel):
+    id: int
+    name: str
+    domain: str | None
+    fact_count: int
+    last_crawled_at: datetime | None = Field(description="Latest successful web crawl or APK scan")
+
+
+@app.get("/companies", response_model=list[CompanyRow], tags=["companies"], summary="List tracked companies")
+async def list_companies(
+    request: Request,
+    q: str | None = Query(None, max_length=200, description="Part of a name, domain or package.", examples=["duck"]),
+    limit: int = Query(500, ge=1, le=5000),
+):
+    """Every company with its active fact count, most facts first. `q` matches any of its domains or packages."""
+    pattern = None
+    if q and q.strip():
+        pattern = "%" + q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    async with request.app.state.pool.connection() as conn:
+        cur = await conn.execute(
+            """
+            SELECT c.id, c.canonical_name AS name, c.primary_domain AS domain,
+                   (SELECT count(*) FROM entity_state e WHERE e.company_id = c.id AND e.active) AS fact_count,
+                   GREATEST(
+                       (SELECT max(scanned_at) FROM web_scans w WHERE w.company_id = c.id AND w.ok),
+                       (SELECT max(last_scanned) FROM mobile_apps m WHERE m.company_id = c.id)
+                   ) AS last_crawled_at
+            FROM companies c
+            WHERE %(p)s::text IS NULL OR c.canonical_name ILIKE %(p)s OR EXISTS (
+                SELECT 1 FROM company_identifiers i WHERE i.company_id = c.id AND i.value ILIKE %(p)s)
+            ORDER BY fact_count DESC, c.canonical_name
+            LIMIT %(limit)s
+            """,
+            {"p": pattern, "limit": limit},
+        )
+        return await cur.fetchall()
 
 
 class SearchHit(BaseModel):
