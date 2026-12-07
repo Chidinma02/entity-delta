@@ -16,7 +16,7 @@ SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 def get_dsn() -> str:
     dsn = os.environ.get("DATABASE_URL") or DEFAULT_DSN
-   
+
     if dsn.startswith("postgres://"):
         dsn = "postgresql://" + dsn[len("postgres://") :]
     return dsn
