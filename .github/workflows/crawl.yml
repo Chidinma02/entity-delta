@@ -22,5 +22,7 @@ jobs:
           python-version: "3.12"
       - run: pip install .
         if: ${{ env.DATABASE_URL != '' }}
+      - run: python cli.py init-db  # idempotent; creates tables on first run
+        if: ${{ env.DATABASE_URL != '' }}
       - run: python cli.py crawl
         if: ${{ env.DATABASE_URL != '' }}
