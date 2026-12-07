@@ -1,0 +1,32 @@
+name: daily APK scan
+
+# Downloads the F-Droid apps in data/fdroid_packages.txt and scans them into the database.
+# Runs here rather than locally because the database only needs to be reachable from GitHub.
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: crawl
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+        if: ${{ env.DATABASE_URL != '' }}
+      - run: python cli.py init-db
+        if: ${{ env.DATABASE_URL != '' }}
+      - run: python scripts/fetch_fdroid_apks.py --packages data/fdroid_packages.txt --limit 100 --max-mb 200 --out data/apks
+        if: ${{ env.DATABASE_URL != '' }}
+      - run: python cli.py scan-apks data/apks
+        if: ${{ env.DATABASE_URL != '' }}
