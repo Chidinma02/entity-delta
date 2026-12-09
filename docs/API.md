@@ -25,12 +25,13 @@ All responses are JSON except `/updates/hourly`, which is NDJSON. Times are ISO 
 
 | Method and path | What it returns |
 |---|---|
+| `GET /companies?q=&limit=` | Every company: fact count, sources (`web`/`mobile`), last good crawl, and `crawl_error` (e.g. `HTTP 403`) if the latest crawl failed |
 | `GET /companies/lookup?domain=` or `?package=` | Company plus all active facts |
 | `GET /companies/{id}` | Same, by ID |
 | `GET /companies/search?q=&limit=` | Domains and packages containing `q` (what the search box uses) |
 | `GET /companies/{id}/changes?since=&limit=` | That company's changes, oldest first |
 | `GET /changes?since=&until=&source=&limit=` | Changes in a time window, oldest first |
-| `GET /changes/recent?limit=&after_id=` | Newest changes first; pass `after_id` to poll |
+| `GET /changes/recent?limit=&after_id=&before_id=` | Newest changes first; `after_id` to poll for new ones, `before_id` to page back |
 | `GET /updates/hourly?hour=&source=` | NDJSON update file for one UTC hour |
 | `GET /entities/top?source=&entity_type=&limit=` | Most used technologies / SDKs |
 | `GET /entities/{type}/{name}/companies` | Which companies use something |
@@ -85,7 +86,7 @@ curl 'localhost:8000/changes?since=2026-12-03T00:00:00Z&source=mobile&limit=100'
 ]
 ```
 
-`since` is inclusive and `until` exclusive. Results are ordered by `id`, so to page, re-query with `since` set to the last `detected_at` and drop IDs you've already seen. For live polling, `/changes/recent?after_id=<last id>` is simpler. That's what the UI does every 5 seconds.
+`since` is inclusive and `until` exclusive. Results are ordered by `id`, so to page, re-query with `since` set to the last `detected_at` and drop IDs you've already seen. For live polling, `/changes/recent?after_id=<last id>` is simpler. That's what the UI does every 5 seconds. To go back in time, pass `before_id=<oldest id you have>`; an empty list means you've reached the first change. That's the feed's "Load more" button.
 
 ### Hourly update files
 

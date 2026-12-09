@@ -235,7 +235,12 @@ class CompanyRow(BaseModel):
     name: str
     domain: str | None
     fact_count: int
+    sources: list[Literal["web", "mobile"]] = Field(description="Feeds this company has data from")
     last_crawled_at: datetime | None = Field(description="Latest successful web crawl or APK scan")
+    crawl_error: str | None = Field(
+        description="Why the latest web crawl failed, e.g. `HTTP 403`; null if it worked or never ran",
+        examples=["HTTP 403"],
+    )
 
 
 @app.get("/companies", response_model=list[CompanyRow], tags=["companies"], summary="List tracked companies")
@@ -253,10 +258,16 @@ async def list_companies(
             """
             SELECT c.id, c.canonical_name AS name, c.primary_domain AS domain,
                    (SELECT count(*) FROM entity_state e WHERE e.company_id = c.id AND e.active) AS fact_count,
+                   ARRAY_REMOVE(ARRAY[
+                       CASE WHEN EXISTS (SELECT 1 FROM web_scans w WHERE w.company_id = c.id AND w.ok) THEN 'web' END,
+                       CASE WHEN EXISTS (SELECT 1 FROM mobile_apps m WHERE m.company_id = c.id) THEN 'mobile' END
+                   ], NULL) AS sources,
                    GREATEST(
                        (SELECT max(scanned_at) FROM web_scans w WHERE w.company_id = c.id AND w.ok),
                        (SELECT max(last_scanned) FROM mobile_apps m WHERE m.company_id = c.id)
-                   ) AS last_crawled_at
+                   ) AS last_crawled_at,
+                   (SELECT CASE WHEN w.ok THEN NULL ELSE coalesce(w.error, 'HTTP ' || w.status_code) END
+                    FROM web_scans w WHERE w.company_id = c.id ORDER BY w.scanned_at DESC LIMIT 1) AS crawl_error
             FROM companies c
             WHERE %(p)s::text IS NULL OR c.canonical_name ILIKE %(p)s OR EXISTS (
                 SELECT 1 FROM company_identifiers i WHERE i.company_id = c.id AND i.value ILIKE %(p)s)
@@ -351,6 +362,7 @@ async def recent_changes(
     request: Request,
     limit: int = Query(50, ge=1, le=500),
     after_id: int | None = Query(None, description="Only changes with a larger id. Poll with the last id you saw."),
+    before_id: int | None = Query(None, description="Older than this id; page back with the oldest id you have."),
     source: Source | None = Query(None, description="Only `web` or only `mobile` changes."),
     entity: str | None = Query(None, description="Only changes to this technology / SDK.", examples=["Cloudflare"]),
 ):
@@ -360,11 +372,12 @@ async def recent_changes(
             SELECT {_CHANGE_COLS}
             FROM change_events e JOIN companies c ON c.id = e.company_id
             WHERE (%(after)s::bigint IS NULL OR e.id > %(after)s)
+              AND (%(before)s::bigint IS NULL OR e.id < %(before)s)
               AND (%(source)s::text IS NULL OR e.source = %(source)s)
               AND (%(entity)s::text IS NULL OR e.entity = %(entity)s)
             ORDER BY e.id DESC LIMIT %(limit)s
             """,
-            {"after": after_id, "source": source, "entity": entity, "limit": limit},
+            {"after": after_id, "before": before_id, "source": source, "entity": entity, "limit": limit},
         )
         return await cur.fetchall()
 

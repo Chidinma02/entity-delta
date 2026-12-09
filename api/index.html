@@ -4,151 +4,201 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EntityDelta</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M8 1 15 14H1z%22 fill=%22%234c8dff%22/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M8 1 15 14H1z%22 fill=%22%230F766E%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script>
+  // Pick the theme before first paint: saved choice, else the system setting.
+  document.documentElement.dataset.theme = localStorage.getItem("ed-theme") ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
 <style>
   :root {
-    --bg:#0b0f17; --panel:#111722; --panel2:#161d2a; --line:#1f2836; --fg:#e6ebf2; --muted:#aab3c3; --dim:#8590a3;
-    --accent:#4c8dff; --add:#3fb950; --add-bg:rgba(63,185,80,.16); --rm:#ff6b67; --rm-bg:rgba(240,82,79,.28);
-    --warn:#e3a33b; --flash:rgba(76,141,255,.18); --mono:ui-monospace,"SF Mono",Menlo,monospace;
+    --bg:#F8F9FA; --panel:#FFFFFF; --panel2:#F1F5F9; --line:#E2E8F0; --line2:#CBD5E1;
+    --fg:#0F172A; --muted:#475569; --dim:#64748B;
+    --accent:#0F766E; --accent2:#059669; --accent-bg:#F0FDFA;
+    --add:#166534; --add-bg:#DCFCE7; --rm:#991B1B; --rm-bg:#FEE2E2; --warn:#B45309; --flash:#ECFDF5;
+    --faint:#94A3B8; --off:#CBD5E1; --hover:#F8FAFC; --accent-line:var(--accent-line); --accent-soft:#CCFBF1;
+    --on-accent:#FFFFFF; --accent-hover:#115E59; --inv:#FFFFFF; --shadow:rgba(15,23,42,.08);
+    color-scheme:light;
+    --sans:"IBM Plex Sans",-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  }
+  /* Dark: near-black carbon, same layout and accents, tuned for contrast. */
+  :root[data-theme="dark"] {
+    --bg:#0B0D10; --panel:#121418; --panel2:#1A1D22; --line:#262A31; --line2:#363B44;
+    --fg:#E7EAEE; --muted:#A3ABB7; --dim:#7D8590;
+    --accent:#2DD4BF; --accent2:#34D399; --accent-bg:rgba(45,212,191,.10);
+    --add:#4ADE80; --add-bg:rgba(74,222,128,.14); --rm:#F87171; --rm-bg:rgba(248,113,113,.16); --warn:#F59E0B; --flash:rgba(45,212,191,.12);
+    --faint:#5B626C; --off:#3A3F47; --hover:#16191E; --accent-line:rgba(45,212,191,.35); --accent-soft:rgba(45,212,191,.22);
+    --on-accent:#042F2B; --accent-hover:#5EEAD4; --inv:#0B0D10; --shadow:rgba(0,0,0,.5);
+    color-scheme:dark;
   }
   * { box-sizing:border-box; }
   html, body { height:100%; }
-  body { margin:0; font:14px/1.45 system-ui,-apple-system,sans-serif; color:var(--fg); background:var(--bg);
+  body { margin:0; font:14px/1.5 var(--sans); color:var(--fg); background:var(--bg); -webkit-font-smoothing:antialiased;
          display:grid; grid-template-rows:auto auto 1fr auto; }
   a { color:var(--fg); text-decoration:none; } a:hover { color:var(--accent); }
   .muted { color:var(--muted); } .small { font-size:12px; }
+  ::selection { background:var(--accent-soft); }
 
   /* ticker */
-  .ticker { display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line); background:#080b11;
-            font:12px var(--mono); white-space:nowrap; overflow:hidden; height:30px; }
-  .tag { flex:none; margin-left:12px; padding:1px 6px; border:1px solid var(--add); color:var(--add); border-radius:3px; letter-spacing:.08em; }
-  .track { overflow:hidden; flex:1; }
-  .track-inner { display:inline-block; padding-left:100%; animation:scroll 90s linear infinite; }
-  .track:hover .track-inner { animation-play-state:paused; }
-  @keyframes scroll { to { transform:translateX(-100%); } }
-  .tick { margin-right:28px; color:var(--muted); }
+  .ticker { display:flex; align-items:center; gap:14px; border-bottom:1px solid var(--line); background:var(--panel);
+            font:12px var(--mono); white-space:nowrap; overflow:hidden; height:32px; }
+  .tag { flex:none; margin-left:18px; padding:1px 7px; border-radius:3px; background:var(--accent); color:var(--on-accent); font-weight:500; letter-spacing:.1em; font-size:10px; }
+  .track { overflow:hidden; flex:1; mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent); }
+  .track-inner { display:inline-block; animation:scroll var(--dur,90s) linear infinite; }
+  .ticker:hover .track-inner { animation-play-state:paused; }
+  @keyframes scroll { to { transform:translateX(-50%); } }
+  .tick { margin-right:36px; color:var(--dim); }
   .tick b { color:var(--fg); font-weight:500; }
-  .tick .up { color:var(--add); } .tick .down { color:var(--rm); }
+  .tick .up { color:var(--accent2); font-weight:500; } .tick .down { color:var(--rm); font-weight:500; }
 
   /* top bar */
-  .topbar { display:flex; align-items:center; gap:14px; padding:10px 18px; border-bottom:1px solid var(--line); background:var(--panel); flex-wrap:wrap; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:16px; }
-  .logo { width:26px; height:26px; border-radius:6px; background:var(--accent); color:#fff; display:grid; place-items:center; font-size:13px; }
-  .crumb { color:var(--muted); font-weight:400; }
+  .topbar { display:flex; align-items:center; gap:16px; padding:12px 24px; border-bottom:1px solid var(--line); background:var(--panel); flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:15px; letter-spacing:-.01em; }
+  .logo { width:26px; height:26px; border-radius:6px; background:var(--fg); color:var(--inv); display:grid; place-items:center; font:500 13px var(--mono); }
+  .crumb { color:var(--dim); font-weight:400; }
   .spacer { flex:1; }
-  form { display:flex; gap:6px; }
-  input, select, button { font:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel2); color:var(--fg); }
+  form { display:flex; gap:8px; }
+  input, select, button { font:inherit; font-size:13px; padding:7px 12px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--fg); }
+  input::placeholder { color:var(--faint); }
   .topbar form { flex:1; max-width:640px; }
-  .search { flex:1; }
-  input { width:100%; padding-right:52px; }
+  .search { flex:1; position:relative; }
+  input { width:100%; padding-right:52px; background:var(--bg); }
+  input:focus, select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(15,118,110,.12); background:var(--panel); }
   .kbd { position:absolute; right:8px; top:50%; transform:translateY(-50%); font:11px var(--mono); color:var(--dim);
-         border:1px solid var(--line); border-radius:4px; padding:0 5px; pointer-events:none; }
-  .search { position:relative; }
-  #suggest { position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:10; margin:0; padding:4px; list-style:none;
-             background:var(--panel2); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.4); max-height:360px; overflow:auto; }
-  #suggest li { display:flex; justify-content:space-between; gap:12px; padding:7px 10px; border-radius:5px; cursor:pointer; font-size:13px; }
-  #suggest li[aria-selected="true"], #suggest li:hover { background:var(--accent); color:#fff; }
-  #suggest li .k { font:11px var(--mono); color:var(--muted); white-space:nowrap; }
-  #suggest li[aria-selected="true"] .k, #suggest li:hover .k { color:#dfe8ff; }
-  #suggest mark { background:none; color:inherit; font-weight:700; } input:focus, select:focus { outline:1px solid var(--accent); }
-  button { cursor:pointer; } button:hover { border-color:var(--dim); }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .btn-link { padding:6px 10px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+         border:1px solid var(--line); border-radius:4px; padding:0 5px; background:var(--panel); pointer-events:none; }
+  #suggest { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:10; margin:0; padding:4px; list-style:none;
+             background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 30px var(--shadow); max-height:360px; overflow:auto; }
+  #suggest li { display:flex; justify-content:space-between; gap:12px; padding:8px 10px; border-radius:5px; cursor:pointer; font:13px var(--mono); }
+  #suggest li[aria-selected="true"], #suggest li:hover { background:var(--accent-bg); color:var(--accent); }
+  #suggest li .k { font:11px var(--sans); color:var(--dim); white-space:nowrap; }
+  #suggest mark { background:none; color:inherit; font-weight:600; }
+  button { cursor:pointer; transition:border-color .12s, background .12s; } button:hover { border-color:var(--line2); background:var(--panel2); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:500; }
+  button.primary:hover { background:var(--accent-hover); border-color:var(--accent-hover); }
+  .btn-link { padding:7px 12px; border:1px solid var(--line); border-radius:6px; font-size:13px; background:var(--panel); }
+  .theme-btn { display:grid; place-items:center; width:34px; height:34px; padding:0; color:var(--muted); }
+  .theme-btn svg { width:16px; height:16px; }
+  .crawl-bad { color:var(--warn); font:12px var(--mono); white-space:nowrap; }
+  .btn-link:hover { border-color:var(--line2); }
 
   /* layout */
-  .shell { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:0; }
-  aside { border-right:1px solid var(--line); padding:18px 12px; overflow:auto; }
-  aside h3 { font-size:11px; letter-spacing:.12em; color:var(--dim); margin:0 8px 8px; font-weight:600; }
-  aside nav a { display:flex; justify-content:space-between; padding:7px 8px; border-radius:6px; color:var(--muted); }
-  aside nav a { position:relative; transition:background .12s, color .12s; }
+  .shell { display:grid; grid-template-columns:232px minmax(0,1fr); min-height:0; }
+  aside { border-right:1px solid var(--line); padding:22px 14px; overflow:auto; background:var(--panel); }
+  aside h3 { font:500 11px var(--mono); letter-spacing:.12em; color:var(--dim); margin:0 10px 8px; text-transform:uppercase; }
+  aside nav a { position:relative; display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:6px; color:var(--muted); transition:background .12s, color .12s; }
   aside nav a:hover { background:var(--panel2); color:var(--fg); }
-  aside nav a.on { background:#1c2638; color:var(--fg); font-weight:500; }
-  aside nav a.on::before { content:""; position:absolute; left:-12px; top:6px; bottom:6px; width:3px; border-radius:0 3px 3px 0; background:var(--accent); }
-  .badge { font:11px var(--mono); background:var(--panel2); border:1px solid var(--line); padding:0 6px; border-radius:4px; color:var(--muted); }
-  aside .sec + .sec { margin-top:22px; }
-  .recent a { display:flex; gap:8px; align-items:center; }
-  .ico { flex:none; width:26px; height:26px; border-radius:6px; font:600 12px system-ui; display:grid; place-items:center; color:var(--fg);
-         background:var(--panel2); border:1px solid var(--line); text-transform:uppercase; }
-  .recent .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  main { padding:18px; overflow:auto; min-height:0; }
-  .stats { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
-  .grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:14px; }
-  .side { display:grid; gap:14px; align-content:start; }
+  aside nav a.on { background:var(--accent-bg); color:var(--accent); font-weight:500; }
+  aside nav a.on .badge { border-color:var(--accent-line); color:var(--accent); background:var(--panel); }
+  .badge { font:11px var(--mono); background:var(--panel2); border:1px solid var(--line); padding:0 6px; border-radius:4px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  aside .sec + .sec { margin-top:26px; }
+  .recent a { justify-content:flex-start; gap:10px; }
+  #recent > span.muted { display:block; padding:0 10px !important; line-height:1.5; }
+  .ico { flex:none; width:28px; height:28px; border-radius:6px; font:500 12px var(--mono); display:grid; place-items:center; color:var(--accent);
+         background:var(--accent-bg); border:1px solid var(--accent-soft); text-transform:uppercase; }
+  .recent .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:13px var(--mono); color:var(--fg); }
+  .recent .t .small { font-family:var(--sans); }
+  main { padding:24px; overflow:auto; min-height:0; }
+  .stats { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:16px; }
+  .side { display:grid; gap:16px; align-content:start; }
   @media (max-width:1100px) { .stats { grid-template-columns:repeat(3,1fr); } .grid { grid-template-columns:1fr; } }
   @media (max-width:760px) { .shell { grid-template-columns:1fr; } aside { display:none; } }
 
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
-  h2 { font-size:15px; margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; }
-  h2 .meta { font:11px var(--mono); color:var(--muted); letter-spacing:.08em; text-transform:uppercase; font-weight:400; }
-  .stat .l { font:11px var(--mono); color:var(--dim); letter-spacing:.1em; text-transform:uppercase; }
-  .stat .n { font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:18px 20px; }
+  h2 { font-size:15px; margin:0 0 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; letter-spacing:-.01em; }
+  h2 .meta { font:11px var(--mono); color:var(--dim); letter-spacing:.08em; text-transform:uppercase; font-weight:400; }
+  .stat { padding:14px 16px; }
+  .stat .l { font:500 11px var(--mono); color:var(--dim); letter-spacing:.1em; text-transform:uppercase; }
+  .stat .n { font:500 26px var(--mono); font-variant-numeric:tabular-nums; margin-top:6px; letter-spacing:-.02em; }
   .stat .n.blue { color:var(--accent); }
-  a.stat.link { color:inherit; text-decoration:none; cursor:pointer; transition:border-color .12s; }
-  a.stat.link:hover { border-color:var(--accent); }
-  .filter { width:100%; max-width:320px; margin:0 0 12px; padding:7px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:6px; color:var(--fg); font:inherit; }
-  tr.row-link { cursor:pointer; } tr.row-link:hover td { background:var(--panel2); }
+  a.stat.link { color:inherit; cursor:pointer; transition:border-color .12s; }
+  a.stat.link:hover { border-color:var(--accent); } a.stat.link:hover .l { color:var(--accent); }
+  .filter { width:100%; max-width:340px; margin:0 0 14px; padding:8px 12px; font:inherit; }
+  tr.row-link { cursor:pointer; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); margin-right:8px; vertical-align:1px; }
-  .dot.ok, .dot.live { background:var(--add); } .dot.bad { background:var(--rm); }
-  .dot.live { animation:pulse 2s infinite; }
+  .dot.ok, .dot.live { background:var(--accent2); } .dot.bad { background:var(--rm); }
+  .dot.live { animation:pulse 2s infinite; } .dot.off { background:var(--off); }
   @keyframes pulse { 50% { opacity:.3; } }
 
   .seg { display:flex; gap:4px; }
-  .seg button { padding:2px 9px; font-size:11px; font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; }
-  .seg button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .seg button { padding:3px 10px; font-size:11px; font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .seg button[aria-pressed="true"] { background:var(--fg); border-color:var(--fg); color:var(--inv); }
 
   table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--dim); font:11px var(--mono); letter-spacing:.08em; text-transform:uppercase; font-weight:400; }
+  th, td { text-align:left; padding:11px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { position:sticky; top:0; background:var(--panel); z-index:1; color:var(--dim); font:500 11px var(--mono); letter-spacing:.08em; text-transform:uppercase; padding-top:6px; padding-bottom:8px; }
   tr:last-child td { border-bottom:0; }
   tbody tr { transition:background .12s; }
-  tbody tr:hover td { background:var(--panel2); }
+  tbody tr:hover td { background:var(--hover); }
   tr.cont td { border-top:0; padding-top:2px; }
   tr.grouped td { border-bottom:0; padding-bottom:2px; }
+  td a { font-family:var(--mono); font-size:13px; }
   td.src { white-space:nowrap; }
-  .srcb { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); padding:1px 7px 1px 5px;
-          border:1px solid var(--line); border-radius:4px; background:var(--panel2); }
+  .srcb { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); padding:1px 8px 1px 6px;
+          border:1px solid var(--line); border-radius:4px; background:var(--panel); }
   .srcb svg { width:13px; height:13px; }
-  .chip { display:inline-flex; gap:6px; align-items:center; font-size:12px; padding:2px 4px 2px 10px; border-radius:12px; background:var(--panel2); border:1px solid var(--accent); }
-  .chip button { padding:0 6px; border:0; background:none; color:var(--muted); font-size:14px; line-height:1; }
+  .chip { display:inline-flex; gap:6px; align-items:center; font-size:12px; padding:2px 4px 2px 10px; border-radius:12px; background:var(--accent-bg); color:var(--accent); border:1px solid var(--accent-line); }
+  .chip button { padding:0 6px; border:0; background:none; color:var(--accent); font-size:14px; line-height:1; }
   td.ev { font:12px var(--mono); color:var(--muted); word-break:break-all; }
-  td.when { white-space:nowrap; font:12px var(--mono); color:var(--muted); }
-  td.num { text-align:right; font-variant-numeric:tabular-nums; }
-  .pill { display:inline-block; padding:1px 8px; border-radius:4px; font:11px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
-  .pill.added { color:var(--add); background:var(--add-bg); } .pill.removed { color:var(--rm); background:var(--rm-bg); box-shadow:inset 0 0 0 1px rgba(255,107,103,.35); }
+  td.when { white-space:nowrap; font:12px var(--mono); color:var(--dim); font-variant-numeric:tabular-nums; }
+  td.mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  td.num { text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:1px 9px; border-radius:999px; font:500 11px var(--mono); letter-spacing:.06em; text-transform:uppercase; }
+  .pill.added { color:var(--add); background:var(--add-bg); } .pill.removed { color:var(--rm); background:var(--rm-bg); }
   tr.new td { animation:flash 3s ease-out; }
   @keyframes flash { from { background:var(--flash); } to { background:transparent; } }
-  .scroll { max-height:calc(100vh - 330px); min-height:200px; overflow:auto; }
+  .pager { display:flex; align-items:center; justify-content:flex-end; gap:8px; padding-top:12px; margin-top:2px; border-top:1px solid var(--line); }
+  .pager .range { margin-right:auto; font:12px var(--mono); color:var(--dim); font-variant-numeric:tabular-nums; }
+  .pager button { padding:5px 12px; font-size:12.5px; font-weight:500; color:var(--fg); }
+  .pager button:not(:disabled):hover { border-color:var(--accent); color:var(--accent); background:var(--accent-bg); }
+  .pager button:disabled { color:var(--off); cursor:default; background:var(--panel); }
+  .seg button:disabled { opacity:.4; cursor:default; }
 
-  .hint { margin:-4px 0 10px; font-size:12px; color:var(--muted); }
-  .tabs button { text-transform:none; letter-spacing:0; font-family:inherit; font-size:12px; padding:3px 10px; }
+  /* Fit the dashboard to the window: headers and the pager stay put, only the lists scroll. */
+  @media (min-width:1101px) {
+    main { display:flex; flex-direction:column; overflow:hidden; }
+    .stats { flex:none; }
+    .grid { flex:1; min-height:0; }
+    #view { display:flex; flex-direction:column; min-height:0; }
+    #view > .scroll { flex:1 1 0; max-height:none; min-height:120px; }
+    .side { display:flex; flex-direction:column; min-height:0; }
+    #top { display:flex; flex-direction:column; min-height:0; }
+    #top .bars { overflow:auto; min-height:0; margin-right:-8px; padding-right:8px; }
+  }
+  .scroll { max-height:calc(100vh - 350px); min-height:200px; overflow:auto; }
+
+  .hint { margin:-6px 0 12px; font-size:12px; color:var(--dim); }
+  .tabs button { text-transform:none; letter-spacing:0; font-family:var(--sans); font-size:12px; padding:3px 10px; }
   .bars { display:grid; gap:2px; } .bars[hidden] { display:none; }
-  .bars .row { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 10px;
-               width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--fg); cursor:pointer;
+  .bars .row { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:12px; align-items:center; padding:9px 10px;
+               width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:6px; color:var(--fg); cursor:pointer;
                transition:background .12s, border-color .12s; }
-  .bars .row:hover { background:var(--panel2); border-color:var(--line); }
+  .bars .row:hover { background:var(--bg); border-color:var(--line); }
   .bars .row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .bars .row.on { background:rgba(76,141,255,.10); border-color:var(--accent); }
-  .bars .rank { font:11px var(--mono); color:var(--dim); text-align:right; }
-  .bars .name { display:flex; align-items:baseline; gap:8px; font-size:13px; font-weight:500; min-width:0; }
+  .bars .row.on { background:var(--accent-bg); border-color:var(--accent-line); }
+  .bars .rank { font:11px var(--mono); color:var(--faint); text-align:right; }
+  .bars .name { display:flex; align-items:baseline; gap:8px; font-size:13px; min-width:0; }
   .bars .name b { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bars .cat { color:var(--dim); font-size:11px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bar { height:5px; background:var(--panel2); border-radius:3px; margin-top:6px; overflow:hidden; }
-  .bars .row:hover .bar { background:#202a3b; }
-  .bar i { display:block; height:100%; border-radius:3px; background:var(--add); transition:width .4s; }
+  .bars .cat { color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { height:4px; background:var(--panel2); border-radius:2px; margin-top:7px; overflow:hidden; }
+  .bar i { display:block; height:100%; border-radius:2px; background:var(--accent); transition:width .4s; }
   .bars.sdk .bar i { background:var(--warn); }
-  .bars .n { font:13px var(--mono); text-align:right; white-space:nowrap; min-width:64px; }
-  .bars .n small { display:block; font-size:11px; color:var(--dim); }
+  .bars .n { font:500 13px var(--mono); text-align:right; white-space:nowrap; min-width:64px; font-variant-numeric:tabular-nums; }
+  .bars .n small { display:block; font-size:11px; font-weight:400; color:var(--dim); }
   .bars .go { display:none; font-size:11px; color:var(--accent); }
   .bars .row:hover .go, .bars .row.on .go { display:block; }
   .bars .row:hover small, .bars .row.on small { display:none; }
 
-  .err { color:var(--rm); } .empty { color:var(--muted); padding:12px 0; }
-  .crumbs { margin-bottom:12px; font-size:13px; } .crumbs a { color:var(--accent); }
-  .ids code { font:12px var(--mono); background:var(--panel2); border:1px solid var(--line); padding:1px 6px; border-radius:4px; margin-right:4px; }
+  .err { color:var(--rm); } .empty { color:var(--dim); padding:14px 0; }
+  .crumbs { margin-bottom:14px; font-size:13px; } .crumbs a { color:var(--accent); }
+  .ids code { font:12px var(--mono); background:var(--panel2); border:1px solid var(--line); padding:2px 7px; border-radius:4px; margin-right:6px; }
   td a, .bars a { color:var(--fg); } td a:hover, .bars a:hover { color:var(--accent); }
 
   /* status bar */
-  footer { display:flex; gap:22px; align-items:center; padding:7px 18px; border-top:1px solid var(--line); background:#080b11; font:12px var(--mono); color:var(--muted); flex-wrap:wrap; }
+  footer { display:flex; gap:24px; align-items:center; padding:8px 24px; border-top:1px solid var(--line); background:var(--panel); font:12px var(--mono); color:var(--dim); flex-wrap:wrap; }
   footer b { color:var(--fg); font-weight:500; }
   footer .spacer { flex:1; }
 </style>
@@ -168,6 +218,7 @@
     <button class="primary" type="submit">Look up</button>
   </form>
   <span class="spacer"></span>
+  <button type="button" class="theme-btn" id="theme" aria-label="Switch theme"></button>
   <a class="btn-link" href="/docs">API docs</a>
 </div>
 
@@ -274,6 +325,7 @@ async function refreshStats() {
     $("f-crawl").textContent = ago(s.last_web_scan_at);
     $("f-change").textContent = ago(s.last_change_at);
     $("nav-24h").textContent = fmt(s.changes_24h);
+    totalChanges = s.changes_total ?? null;
     $("nav-web").textContent = fmt(s.web_facts);
     $("nav-apps").textContent = fmt(s.apps);
     $("updated").textContent = `updated ${new Date().toLocaleTimeString()}`;
@@ -360,14 +412,30 @@ function changeTable(rows, { company = true, fresh = new Set() } = {}) {
 }
 
 let feed = [];
+// Paging walks back by id ("before_id"), so new changes arriving never shift the page you're on.
+const PAGE = 50;
+let page = 0;            // 0 = newest page, which is the only one that updates live
+let cursors = [null];    // cursors[n] = before_id that fetches page n
+let hasOlder = false;
+let feedBusy = false;
+let totalChanges = null; // from /stats, for "of N" when no filter is on
 let feedSource = "all";
 let feedEntity = null;
 let paused = false;
 
+let tickerHtml = "";
 function renderTicker() {
   if (!feed.length) return;
-  $("ticker").innerHTML = feed.slice(0, 40).map((c) =>
+  const items = feed.slice(0, 40).map((c) =>
     `<span class="tick"><b>${esc(c.canonical_name)}</b> <span class="${c.change_type === "added" ? "up" : "down"}">${c.change_type === "added" ? "+" : "−"}${esc(c.entity)}</span> ${esc(c.source)} · ${ago(c.detected_at)}</span>`).join("");
+  const el = $("ticker");
+  // Two copies side by side: scrolling by -50% lands exactly where it started, so there's never a blank gap.
+  const html = items + items;
+  if (html === tickerHtml) return;  // same items: leave it scrolling where it is
+  el.innerHTML = tickerHtml = html;
+  // Constant reading speed (~35px/s) whatever the length, never faster than one loop per 60s.
+  const dur = Math.max(60, Math.round(el.scrollWidth / 2 / 35));
+  if (el.style.getPropertyValue("--dur") !== `${dur}s`) el.style.setProperty("--dur", `${dur}s`);
 }
 
 function rememberCompany(c) {
@@ -383,37 +451,67 @@ function renderRecent() {
   $("recent").innerHTML = list.map((r) => `<a href="#company/${r.id}"><span class="ico">${esc(r.name[0] || "?")}</span><span class="t">${esc(r.name)}<div class="small" style="color:var(--dim)">${r.n} detected</div></span></a>`).join("");
 }
 
+function pager() {
+  if (!feed.length) return "";
+  const from = page * PAGE + 1, to = page * PAGE + feed.length;
+  const total = feedSource === "all" && !feedEntity && totalChanges ? ` of ${fmt(totalChanges)}` : "";
+  return `<div class="pager">` +
+    `<button type="button" data-page="first"${page === 0 || feedBusy ? " disabled" : ""} title="Back to the latest changes">« Latest</button>` +
+    `<button type="button" data-page="newer"${page === 0 || feedBusy ? " disabled" : ""}>‹ Newer</button>` +
+    `<span class="range">${fmt(from)}–${fmt(to)}${total}</span>` +
+    `<button type="button" data-page="older"${!hasOlder || feedBusy ? " disabled" : ""}>Older ›</button></div>`;
+}
+
 function renderFeed(fresh = new Set()) {
   renderTicker();
   if (location.hash && location.hash !== "#") return;
-  const rows = feed;
+  const prevScroll = document.querySelector("#view .scroll")?.scrollTop ?? 0;  // keep your place across live re-renders
   const seg = ["all", "web", "mobile"].map((s) => `<button type="button" data-source="${s}" aria-pressed="${s === feedSource}">${s}</button>`).join("");
+  const live = page === 0 && !paused;
   $("view").innerHTML =
-    `<h2><span><span class="dot ${paused ? "" : "live"}"></span>Live change feed <span class="meta">&nbsp;${feed.length} shown</span>` +
+    `<h2><span><span class="dot ${live ? "live" : "off"}"></span>Changes` +
+    ` <span class="meta">&nbsp;${page ? `page ${page + 1}` : paused ? "paused" : "live"}</span>` +
     (feedEntity ? ` &nbsp;<span class="chip">${esc(feedEntity)}<button type="button" id="clear-entity" aria-label="Clear filter">×</button></span>` : "") + `</span>` +
-    `<span class="seg">${seg} <button type="button" id="pause">${paused ? "resume" : "pause"}</button></span></h2>` +
-    `<div class="scroll">${changeTable(rows, { fresh })}</div>`;
+    `<span class="seg">${seg} <button type="button" id="pause"${page ? " disabled" : ""}>${paused ? "resume" : "pause"}</button></span></h2>` +
+    `<div class="scroll">${changeTable(feed, { fresh })}</div>` + pager();
+  const sc = document.querySelector("#view .scroll");
+  if (sc && !fresh.size) sc.scrollTop = prevScroll;
+}
+
+async function goPage(n) {
+  if (feedBusy || n < 0 || n >= cursors.length) return;
+  feedBusy = true; renderFeed();
+  try {
+    const before = cursors[n];
+    const rows = await getJSON(`/changes/recent?limit=${PAGE + 1}${before ? `&before_id=${before}` : ""}${sourceParam()}`);
+    hasOlder = rows.length > PAGE;
+    feed = rows.slice(0, PAGE).filter((c) => !feedEntity || c.entity === feedEntity);
+    page = n;
+    if (n === 0) lastChangeId = rows[0]?.id ?? 0;
+    cursors = cursors.slice(0, n + 1);
+    if (hasOlder && feed.length) cursors.push(feed[feed.length - 1].id);
+    feedBusy = false; renderFeed();
+    const sc = document.querySelector("#view .scroll"); if (sc) sc.scrollTop = 0;
+  } catch (e) { feedBusy = false; $("view").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
 const sourceParam = () => (feedSource === "all" ? "" : `&source=${feedSource}`) +
   (feedEntity ? `&entity=${encodeURIComponent(feedEntity)}` : "");
 
-async function loadFeed() {
-  try {
-    feed = await getJSON(`/changes/recent?limit=100${sourceParam()}`);
-    lastChangeId = feed[0]?.id ?? 0;
-    if (feedEntity) feed = feed.filter((c) => c.entity === feedEntity);  // in case the server is older and ignored ?entity=
-    renderFeed();
-  }
-  catch (e) { $("view").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+function loadFeed() {
+  cursors = [null];
+  return goPage(0);
 }
 
 async function pollFeed() {
-  if (paused || lastChangeId === null) return lastChangeId === null && loadFeed();
-  const fresh = await getJSON(`/changes/recent?limit=100&after_id=${lastChangeId}${sourceParam()}`).catch(() => []);
-  if (!fresh.length) return renderFeed();  // re-render so "Xs ago" stays current
+  if (lastChangeId === null) return loadFeed();
+  if (paused || page !== 0) return renderFeed();  // older pages stay still; "Xs ago" still refreshes
+  const fresh = await getJSON(`/changes/recent?limit=${PAGE}&after_id=${lastChangeId}${sourceParam()}`).catch(() => []);
+  if (!fresh.length) return renderFeed();
   lastChangeId = fresh[0].id;
-  feed = fresh.filter((c) => !feedEntity || c.entity === feedEntity).concat(feed).slice(0, 200);
+  feed = fresh.filter((c) => !feedEntity || c.entity === feedEntity).concat(feed).slice(0, PAGE);
+  hasOlder = true;
+  cursors = [null, feed[feed.length - 1].id];
   renderFeed(new Set(fresh.map((c) => c.id)));
   refreshTop();
 }
@@ -455,16 +553,32 @@ async function showEntity(type, name) {
 
 let companies = [];
 
+// "HTTP 403" -> "blocked (403)": say why a site has no fresh data instead of a bare "never".
+function crawlProblem(err) {
+  const code = /^HTTP (\d{3})/.exec(err || "")?.[1];
+  if (code === "403" || code === "401") return `blocked (${code})`;
+  if (code === "429") return `rate-limited (${code})`;
+  if (code) return `${code[0] === "5" ? "site error" : "failed"} (${code})`;
+  if (/Timeout/i.test(err)) return "timed out";
+  if (/nodename|Name or service|getaddrinfo/i.test(err)) return "domain not found";
+  return "failed";
+}
+function crawlCell(c) {
+  const bad = c.crawl_error ? `<span class="crawl-bad" title="Latest attempt: ${esc(c.crawl_error)}">${crawlProblem(c.crawl_error)}</span>` : "";
+  if (!c.last_crawled_at) return bad || "never";
+  return when(c.last_crawled_at) + (bad ? `<div>${bad}</div>` : "");
+}
+
 function renderCompanies() {
   const box = $("co-rows");
   if (!box) return;
   const q = $("co-filter").value.trim().toLowerCase();
-  const rows = companies.filter((c) => !q || c.name.toLowerCase().includes(q) || (c.domain || "").includes(q));
+  const rows = companies.filter((c) => !q || c.name.toLowerCase().includes(q) || (c.domain || "").includes(q) || (c.sources || []).includes(q));
   $("co-count").textContent = `${rows.length} of ${companies.length}`;
   box.innerHTML = rows.length
     ? rows.map((c) => `<tr class="row-link" data-id="${c.id}"><td>${companyLink(c.id, c.name)}</td>` +
-        `<td>${esc(c.domain || "–")}</td><td>${fmt(c.fact_count)}</td>` +
-        `<td class="when">${c.last_crawled_at ? when(c.last_crawled_at) : "never"}</td></tr>`).join("")
+        `<td>${(c.sources || []).map((x) => `<span class="srcb">${ICON[x] || ""}${x === "web" ? "Web" : "Mobile"}</span>`).join(" ")}</td><td class="mono">${fmt(c.fact_count)}</td>` +
+        `<td class="when">${crawlCell(c)}</td></tr>`).join("")
     : `<tr><td colspan="4" class="empty">No company matches “${esc(q)}”</td></tr>`;
 }
 
@@ -474,8 +588,8 @@ async function showCompanies() {
     companies = await getJSON("/companies?limit=5000");
     $("view").innerHTML = `<div class="crumbs"><a href="#">← Live feed</a></div>` +
       `<h2>Companies <span class="muted small" id="co-count"></span></h2>` +
-      `<input id="co-filter" class="filter" placeholder="Filter by name or domain" aria-label="Filter companies">` +
-      `<div class="scroll"><table><thead><tr><th>Company</th><th>Domain</th><th>Detected</th><th>Last crawled</th></tr></thead>` +
+      `<input id="co-filter" class="filter" placeholder="Filter by domain, or type web / mobile" aria-label="Filter companies">` +
+      `<div class="scroll"><table><thead><tr><th>Company</th><th>Source</th><th>Detected</th><th>Last crawled</th></tr></thead>` +
       `<tbody id="co-rows"></tbody></table></div>`;
     renderCompanies();
     $("co-filter").addEventListener("input", renderCompanies);
@@ -523,7 +637,7 @@ function renderSuggest(q) {
   };
   $("suggest").innerHTML = hits.map((h, i) =>
     `<li role="option" data-i="${i}" aria-selected="${i === active}"><span>${mark(h.value)}</span>` +
-    `<span class="k">${h.kind === "domain" ? "website" : "Android app"}</span></li>`).join("");
+    `<span class="k">${h.kind === "domain" ? "domain" : "app package"}</span></li>`).join("");
   showSuggest(true);
 }
 
@@ -587,6 +701,10 @@ $("view").addEventListener("click", (ev) => {
   const src = ev.target.dataset?.source;
   if (src) { feedSource = src; loadFeed(); }
   if (ev.target.id === "pause") { paused = !paused; renderFeed(); }
+  const pg = ev.target.closest("[data-page]")?.dataset.page;
+  if (pg === "first") goPage(0);
+  if (pg === "newer") goPage(page - 1);
+  if (pg === "older") goPage(page + 1);
   if (ev.target.id === "clear-entity") setEntity(null);
 });
 
@@ -619,6 +737,21 @@ document.querySelector("aside").addEventListener("click", (ev) => {
   const j = ev.target.closest("[data-jump]");
   if (j) { ev.preventDefault(); showTab(j.dataset.jump === "top-sdk" ? "sdk" : "web"); $("top").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
 });
+
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function paintThemeButton() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("theme").innerHTML = dark ? SUN : MOON;
+  $("theme").title = dark ? "Switch to light" : "Switch to dark";
+}
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("ed-theme", next);
+  paintThemeButton();
+});
+paintThemeButton();
 
 window.addEventListener("hashchange", route);
 window.addEventListener("popstate", route);

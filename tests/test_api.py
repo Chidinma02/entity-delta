@@ -64,10 +64,25 @@ def test_list_companies(client):
     assert [r["domain"] for r in rows] == ["acme.com", "beta.io"]  # most facts first
     acme = rows[0]
     assert acme["name"] == "acme.com" and acme["fact_count"] >= 3 and acme["last_crawled_at"]
-    assert set(acme) == {"id", "name", "domain", "fact_count", "last_crawled_at"}
+    assert set(acme) == {"id", "name", "domain", "fact_count", "sources", "last_crawled_at", "crawl_error"}
+    assert acme["sources"] == ["web", "mobile"] and rows[1]["sources"] == ["web"]
     assert [r["domain"] for r in client.get("/companies", params={"q": "example.app"}).json()] == ["acme.com"]
     assert [r["domain"] for r in client.get("/companies", params={"q": "BET"}).json()] == ["beta.io"]
     assert client.get("/companies", params={"q": "%"}).json() == []
+    assert acme["crawl_error"] is None
+
+
+def test_list_companies_says_why_a_crawl_failed(client, run_db):
+    async def blocked(pool):
+        await persist_result(pool, CrawlResult("walled.com", False, 403, error="HTTP 403"))
+        await persist_result(pool, CrawlResult("beta.io", False, None, error="ConnectTimeout: "))
+
+    run_db(blocked)
+    rows = {r["domain"]: r for r in client.get("/companies").json()}
+    assert rows["walled.com"]["crawl_error"] == "HTTP 403" and rows["walled.com"]["last_crawled_at"] is None
+    # beta.io worked before, so it keeps its last good crawl and reports the newest failure
+    assert rows["beta.io"]["crawl_error"] == "ConnectTimeout: " and rows["beta.io"]["last_crawled_at"]
+    assert rows["acme.com"]["crawl_error"] is None
 
 
 def test_get_company_and_its_changes(client):
@@ -124,6 +139,18 @@ def test_recent_changes_after_id_polls_only_newer(client):
     newer = client.get(f"/changes/recent?after_id={cursor}").json()
     assert [r["id"] for r in newer] == [r["id"] for r in newest[:2]]
     assert client.get(f"/changes/recent?after_id={newest[0]['id']}").json() == []
+
+
+def test_recent_changes_before_id_pages_back_through_everything(client):
+    everything = [r["id"] for r in client.get("/changes/recent?limit=500").json()]
+    seen, cursor = [], None
+    while True:
+        page = client.get("/changes/recent", params={"limit": 2, **({"before_id": cursor} if cursor else {})}).json()
+        if not page:
+            break
+        seen += [r["id"] for r in page]
+        cursor = page[-1]["id"]
+    assert seen == everything and len(everything) > 2  # every change once, newest first, no gaps
 
 
 def test_recent_changes_filtered_by_entity(client):
